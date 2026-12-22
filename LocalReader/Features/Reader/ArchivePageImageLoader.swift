@@ -71,12 +71,12 @@ actor ArchivePageCache {
 struct ArchivePageImageLoader: ImagePageLoading, Sendable {
     let archiveReader: any ArchiveReading
     let securityScope: SecurityScope
-    let cache: ArchivePageCache
+    let cache: ArchivePageCache?
 
     init(
         archiveReader: any ArchiveReading = ComicArchiveReader(),
         securityScope: SecurityScope = .system,
-        cache: ArchivePageCache = ArchivePageCache()
+        cache: ArchivePageCache? = ArchivePageCache()
     ) {
         self.archiveReader = archiveReader
         self.securityScope = securityScope
@@ -102,6 +102,9 @@ struct ArchivePageImageLoader: ImagePageLoading, Sendable {
             throw ArchivePageLoadingError.invalidEntryPath
         }
 
+        guard let cache else {
+            return try inMemoryPage(url: rootURL, path: entryPath, size: Int(ceil(maximumPixelSize)))
+        }
         let key = Self.cacheKey(archiveURL: rootURL, page: page, entryPath: entryPath)
         if let cachedURL = await cache.cachedURL(for: key) {
             return try await decodeCached(
@@ -112,7 +115,6 @@ struct ArchivePageImageLoader: ImagePageLoading, Sendable {
 
         let archiveReader = archiveReader
         let securityScope = securityScope
-        let cache = cache
         let temporaryURL = await cache.temporaryURL(for: key)
         let task = Task.detached(priority: .userInitiated) {
             try Task.checkCancellation()
@@ -168,6 +170,18 @@ struct ArchivePageImageLoader: ImagePageLoading, Sendable {
             url: cachedURL,
             targetPixelSize: targetPixelSize
         )
+    }
+
+    private func inMemoryPage(url: URL, path: String, size: Int) throws -> ReaderPageImage {
+        let buffer = ArchiveDataAccumulator(limit: Int(ArchiveLimits.standard.maximumPageBytes))
+        try securityScope.withAccess(to: url) { scoped in
+            try archiveReader.stream(entryPath: path, from: scoped) { chunk in
+                try Task.checkCancellation()
+                try buffer.append(chunk)
+            }
+        }
+        try Task.checkCancellation()
+        return ReaderPageImage(cgImage: try CoverPhoto.thumbnail(data: buffer.data, size: size))
     }
 
     private func decodeCached(

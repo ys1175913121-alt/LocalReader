@@ -68,6 +68,7 @@ struct ReadingDesk<Actions: View>: View {
     let recent: () -> Void
     @ViewBuilder let actions: () -> Actions
 
+    @Environment(\.isPrivateLibrary) private var isPrivate
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @GestureState private var drag: CGFloat = 0
@@ -86,7 +87,7 @@ struct ReadingDesk<Actions: View>: View {
                              : min(440, size.width * 0.91, max(165, (size.height - 355) / 1.15))
             VStack(spacing: 0) {
                 HStack(spacing: compact ? 0 : 12) {
-                    Text("书桌").font(.system(size: compact ? 31 : 38, weight: .bold, design: .serif))
+                    Text(isPrivate ? L10n.text("隐私书架") : L10n.text("书桌")).font(.system(size: compact ? 31 : 38, weight: .bold, design: .serif))
                         .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     actions()

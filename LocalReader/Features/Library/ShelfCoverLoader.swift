@@ -300,7 +300,7 @@ struct ShelfCoverLoader: ShelfCoverLoading, Sendable {
                                 continue
                             }
                         }
-                        let accumulator = ArchiveCoverDataAccumulator(
+                        let accumulator = ArchiveDataAccumulator(
                             limit: Int(Self.maxArchiveCoverEntryBytes)
                         )
                         try archiveReader.stream(
@@ -426,7 +426,7 @@ actor ArchiveCoverConcurrencyGate {
     }
 }
 
-private final class ArchiveCoverDataAccumulator: @unchecked Sendable {
+final class ArchiveDataAccumulator: @unchecked Sendable {
     private let lock = NSLock()
     private let limit: Int
     private var storage = Data()

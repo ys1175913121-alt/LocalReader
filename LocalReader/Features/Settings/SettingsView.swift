@@ -26,6 +26,13 @@ struct SettingsView: View {
                     }
                     .accessibilityIdentifier("settings-theme")
                 }
+                Section {
+                    NavigationLink {
+                        PrivacySettingsView()
+                    } label: {
+                        Label("隐私空间", systemImage: "lock.rectangle.stack")
+                    }.accessibilityIdentifier("settings-privacy")
+                }
                 Section("本地存储") {
                     LabeledContent("内容位置", value: L10n.text("本机文件"))
                     Text("文件和主题图片只保存在本设备，不会上传到云端。")

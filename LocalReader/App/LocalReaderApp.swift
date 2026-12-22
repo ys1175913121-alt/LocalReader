@@ -3,15 +3,10 @@ import UIKit
 
 @main
 struct LocalReaderApp: App {
-    @State private var store: LibraryStore
+    @State private var standard: ReaderLibrary
+    @State private var privacy: PrivacyController
     @State private var themeStore: ThemeStore
-    private let sampleRepository: GRDBShelfRepository?
-    private let importer: FileImportService
-    private let directoryImporter: DirectoryImportService
-    private let relocation: RelocationService
-    private let readerPreparation: ReaderPreparationService
-    private let imagePageLoader: UnifiedImagePageLoader
-    private let shelfCoverLoader: ShelfCoverLoader
+    private let useSamples: Bool
     private let themeAssetStore: ThemeAssetStore?
 
     init() {
@@ -33,45 +28,15 @@ struct LocalReaderApp: App {
         let database = try! AppDatabase.fileBacked(
             url: support.appendingPathComponent("library.sqlite")
         )
-        let repository = GRDBShelfRepository(database: database)
+        _standard = State(initialValue: ReaderLibrary(database: database, managedRoot: documents))
+        _privacy = State(initialValue: PrivacyController(support: support, publicRoot: documents))
         #if DEBUG
         let arguments = ProcessInfo.processInfo.arguments
-        sampleRepository = arguments.contains("-ui-testing") && !arguments.contains("-with-samples") ? nil : repository
+        useSamples = !arguments.contains("-ui-testing") || arguments.contains("-with-samples")
         #else
-        sampleRepository = repository
+        useSamples = true
         #endif
         let themeRepository = GRDBThemeRepository(database: database)
-        let bookmarkCoder = SystemBookmarkCoder()
-        let securityScope = SecurityScope.system
-        let importer = FileImportService(
-            repository: repository,
-            bookmarkCoder: bookmarkCoder,
-            securityScope: securityScope
-        )
-        let directoryImporter = DirectoryImportService(
-            repository: repository,
-            bookmarkCoder: bookmarkCoder,
-            securityScope: securityScope
-        )
-        let syncService = ManagedLibrarySyncService(
-            rootURL: documents,
-            scanner: ManagedLibraryScanner(),
-            repository: repository,
-            fileImportService: importer,
-            directoryImportService: directoryImporter
-        )
-        let mutationService = ManagedLibraryMutationService(
-            rootURL: documents,
-            repository: repository,
-            bookmarkCoder: bookmarkCoder
-        )
-        _store = State(
-            initialValue: LibraryStore(
-                repository: repository,
-                syncService: syncService,
-                mutationService: mutationService
-            )
-        )
         let themeAssetStore = try? ThemeAssetStore(
             rootURL: support.appendingPathComponent("ThemeAssets", isDirectory: true)
         )
@@ -81,42 +46,14 @@ struct LocalReaderApp: App {
                 assetStore: themeAssetStore
             )
         )
-        self.importer = importer
-        self.directoryImporter = directoryImporter
-        relocation = RelocationService(
-            repository: repository,
-            bookmarkCoder: bookmarkCoder,
-            securityScope: securityScope
-        )
-        readerPreparation = ReaderPreparationService(
-            repository: repository,
-            bookmarkCoder: bookmarkCoder
-        )
-        imagePageLoader = UnifiedImagePageLoader(securityScope: securityScope)
-        shelfCoverLoader = ShelfCoverLoader(
-            repository: repository,
-            bookmarkCoder: bookmarkCoder,
-            imagePageLoader: imagePageLoader,
-            securityScope: securityScope
-        )
         self.themeAssetStore = themeAssetStore
     }
 
     var body: some Scene {
         WindowGroup {
             AppLaunchTransitionView(themeStore: themeStore) {
-                LibraryView(
-                    store: store,
-                    sampleRepository: sampleRepository,
-                    importer: importer,
-                    directoryImporter: directoryImporter,
-                    relocation: relocation,
-                    readerPreparation: readerPreparation,
-                    imagePageLoader: imagePageLoader,
-                    shelfCoverLoader: shelfCoverLoader,
-                    themeStore: themeStore,
-                    themeAssetStore: themeAssetStore
-                )
+                ReaderWindow(standard: standard, privacy: privacy, themeStore: themeStore,
+                             themeAssetStore: themeAssetStore, useSamples: useSamples)
             }
             .environment(\.locale, L10n.locale)
         }

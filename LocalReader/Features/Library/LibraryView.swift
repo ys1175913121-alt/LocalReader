@@ -2,6 +2,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct LibraryView: View {
+    @Environment(PrivacyController.self) private var privacy
+    @Environment(\.readerWindowID) private var readerWindow
+    @Environment(\.isPrivateLibrary) private var isPrivate
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("hasCompletedImageFolderSelectionV2")
     private var hasCompletedImageFolderSelection = false
@@ -89,7 +92,19 @@ struct LibraryView: View {
         return WelcomePaper.ink
     }
 
+    private func allowed(_ urls: [URL]) -> Bool {
+        guard isPrivate else { return true }
+        do {
+            for url in urls { try PrivateVault.validateSource(url, publicRoot: privacy.publicRoot) }
+            return true
+        } catch {
+            store.report(error)
+            return false
+        }
+    }
+
     private func picked(_ urls: [URL], foldersOnly: Bool = false) {
+        guard allowed(urls) else { return }
         let selection = ImportSelection(urls, foldersOnly: foldersOnly)
         if !selection.files.isEmpty {
             pendingSelection = selection
@@ -168,7 +183,7 @@ struct LibraryView: View {
                 allowsMultipleSelection: false,
                 onPick: { urls in
                     showRelocationPicker = false
-                    guard let item = relocatingItem, let url = urls.first else {
+                    guard let item = relocatingItem, let url = urls.first, allowed([url]) else {
                         relocatingItem = nil
                         return
                     }
@@ -438,7 +453,7 @@ struct LibraryView: View {
         .task(id: store.generation, priority: .utility) {
             await store.indexStatistics()
         }
-        .onChange(of: store.sort) { _, value in savedSort = value }
+        .onChange(of: store.sort) { _, value in if !isPrivate { savedSort = value } }
         .onChange(of: store.filter) { _, _ in selectedItemIDs.removeAll() }
         .task {
             await prepareLibrary()
@@ -501,7 +516,7 @@ struct LibraryView: View {
         // A full-screen reader can trigger another appearance of the shelf.
         // Only run migrations and install bundled books on initial setup.
         guard !ready, !Task.isCancelled else { return }
-        store.sort = savedSort
+        if !isPrivate { store.sort = savedSort }
         do {
             try await sampleRepository?.splitLegacyDirectories()
         } catch is CancellationError { return }
@@ -517,7 +532,7 @@ struct LibraryView: View {
         catch { store.report(error) }
         guard !Task.isCancelled else { return }
         ready = true
-        if !hasBooks { showDesk = false }
+        if isPrivate { showDesk = hasBooks } else if !hasBooks { showDesk = false }
         await store.synchronize()
     }
 
@@ -536,7 +551,9 @@ struct LibraryView: View {
                 searching = true
             } label: { Image(systemName: "magnifyingglass").frame(width: 44, height: 44) }
             .accessibilityLabel("搜索书架")
-            if themeStore != nil {
+            if isPrivate {
+                lockButton("desk-lock").font(.title2)
+            } else if themeStore != nil {
                 Button { showSettings = true } label: { Image(systemName: "gearshape").frame(width: 44, height: 44) }
                     .accessibilityLabel("设置").accessibilityIdentifier("open-settings")
             }
@@ -823,13 +840,15 @@ struct LibraryView: View {
                             }
                         }
                     }
-                    Button("已忽略项目", systemImage: "eye.slash") { showIgnoredItems = true }
-                        .accessibilityIdentifier("ignored-items")
+                    if !isPrivate {
+                        Button("已忽略项目", systemImage: "eye.slash") { showIgnoredItems = true }
+                            .accessibilityIdentifier("ignored-items")
+                    }
                 } label: {
                     if isWelcome {
                         HStack(spacing: 9) {
                             Image(systemName: "books.vertical.fill").font(.title3)
-                            Text("书架").font(.headline)
+                            Text(isPrivate ? L10n.text("隐私书架") : L10n.text("书架")).font(.headline)
                             Image(systemName: "chevron.down").font(.caption2.bold())
                         }
                         .padding(.horizontal, 4)
@@ -844,13 +863,25 @@ struct LibraryView: View {
                     Button("选择", systemImage: "checkmark.circle") { isSelectionMode = true }
                         .accessibilityIdentifier("select-library-items")
                 }
-                if themeStore != nil {
+                if isPrivate {
+                    lockButton("shelf-lock")
+                } else if themeStore != nil {
                     Button("设置", systemImage: "gearshape") { showSettings = true }
                         .accessibilityIdentifier("open-settings")
                 }
                 addMenu(identifier: "add-menu")
             }
         }
+    }
+
+    private func lockButton(_ identifier: String) -> some View {
+        Button {
+            privacy.lock(window: readerWindow)
+        } label: {
+            Image(systemName: "lock.fill").frame(minWidth: 36, minHeight: 38)
+        }
+        .accessibilityLabel("锁定并退出")
+        .accessibilityIdentifier(identifier)
     }
 
     private func addMenu(identifier: String) -> some View {
@@ -870,11 +901,13 @@ struct LibraryView: View {
                 }
             }
             Button("新建书架文件夹", systemImage: "folder.badge.plus") { showNewFolder = true }
-            Button("扫描“本地阅读”文件夹", systemImage: "arrow.clockwise") {
-                Task { await store.synchronize() }
+            if !isPrivate {
+                Button("扫描“本地阅读”文件夹", systemImage: "arrow.clockwise") {
+                    Task { await store.synchronize() }
+                }
+                .disabled(store.isSynchronizing)
+                .accessibilityIdentifier("sync-managed-library")
             }
-            .disabled(store.isSynchronizing)
-            .accessibilityIdentifier("sync-managed-library")
         }
         .accessibilityIdentifier(identifier)
     }
@@ -931,7 +964,7 @@ struct LibraryView: View {
         }
         switch store.selectedScope {
         case .all:
-            return L10n.text("全部文件")
+            return isPrivate ? L10n.text("隐私书架") : L10n.text("全部文件")
         case .uncategorized:
             return L10n.text("未分类")
         case .recent:

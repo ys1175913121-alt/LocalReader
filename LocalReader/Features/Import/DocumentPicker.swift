@@ -33,6 +33,7 @@ struct ImportSelection {
 }
 
 struct DocumentPicker: UIViewControllerRepresentable {
+    @Environment(\.isPrivateLibrary) private var isPrivate
     let contentTypes: [UTType]
     let allowsMultipleSelection: Bool
     let onPick: ([URL]) -> Void
@@ -47,7 +48,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
             forOpeningContentTypes: contentTypes,
             asCopy: false
         )
-        if !ProcessInfo.processInfo.isMacCatalystApp, contentTypes == [.folder],
+        if !isPrivate, !ProcessInfo.processInfo.isMacCatalystApp, contentTypes == [.folder],
            let documentsURL = FileManager.default.urls(
                for: .documentDirectory,
                in: .userDomainMask

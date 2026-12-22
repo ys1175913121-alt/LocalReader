@@ -13,6 +13,7 @@ struct WelcomePaper: View {
 struct EmptyShelfView: View {
     let openFile: () -> Void
     let openFolder: () -> Void
+    @Environment(\.isPrivateLibrary) private var isPrivate
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showHelp = false
     private let ink = WelcomePaper.ink
@@ -53,11 +54,11 @@ struct EmptyShelfView: View {
 
     private func actions(compact: Bool, wide: Bool) -> some View {
         VStack(alignment: wide ? .leading : .center, spacing: 0) {
-            Text("翻开第一本书")
+            Text(isPrivate ? L10n.text("隐私书架") : L10n.text("翻开第一本书"))
                 .font(.system(size: compact ? 33 : 48, weight: .bold, design: .serif))
                 .tracking(compact ? 1 : 2)
                 .lineLimit(1).minimumScaleFactor(0.65)
-            Text("从本机或 iCloud 导入，自动保存阅读进度。")
+            Text(isPrivate ? L10n.text("在这里添加的书籍和阅读记录只在隐私空间显示。") : L10n.text("从本机或 iCloud 导入，自动保存阅读进度。"))
                 .font(.body).foregroundStyle(ink.opacity(0.72))
                 .multilineTextAlignment(wide ? .leading : .center)
                 .padding(.top, 12)
@@ -67,13 +68,15 @@ struct EmptyShelfView: View {
             importButton(title: L10n.text("导入文件夹（含子文件夹）"), symbol: "folder",
                          detail: L10n.text("只选父文件夹，按目录分册"), primary: false, action: openFolder)
                 .padding(.top, 13)
-            Button { showHelp = true } label: {
-                Label("如何把书传到这里？", systemImage: "questionmark.circle")
-                    .font(.subheadline.weight(.medium)).foregroundStyle(ink.opacity(0.73))
-                    .frame(minHeight: 44)
+            if !isPrivate {
+                Button { showHelp = true } label: {
+                    Label("如何把书传到这里？", systemImage: "questionmark.circle")
+                        .font(.subheadline.weight(.medium)).foregroundStyle(ink.opacity(0.73))
+                        .frame(minHeight: 44)
+                }
+                .padding(.top, compact ? 12 : 18)
+                .accessibilityIdentifier("empty-help")
             }
-            .padding(.top, compact ? 12 : 18)
-            .accessibilityIdentifier("empty-help")
         }
     }
 

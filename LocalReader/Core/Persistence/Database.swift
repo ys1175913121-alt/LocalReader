@@ -3,6 +3,19 @@ import GRDB
 
 struct AppDatabase: Sendable {
     let writer: any DatabaseWriter
+    var persist: (@Sendable (Database) throws -> Void)? = nil
+
+    // Keep the committed state and its encrypted snapshot on the same serial queue.
+    func write(_ updates: @escaping @Sendable (Database) throws -> Void) async throws {
+        guard let persist else { return try await writer.write(updates) }
+        try await writer.writeWithoutTransaction { db in
+            try db.inTransaction {
+                try updates(db)
+                return .commit
+            }
+            try persist(db)
+        }
+    }
 
     static func inMemory() throws -> AppDatabase {
         let queue = try DatabaseQueue()

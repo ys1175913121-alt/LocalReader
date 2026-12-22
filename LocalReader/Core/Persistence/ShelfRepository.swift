@@ -48,7 +48,7 @@ struct GRDBShelfRepository: ShelfRepository {
     let database: AppDatabase
 
     func save(item: ShelfItem) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             try ShelfItemRecord(item).save(db)
         }
     }
@@ -57,7 +57,7 @@ struct GRDBShelfRepository: ShelfRepository {
         let key = id.uuidString.lowercased()
         let title = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        try await database.writer.write { db in
+        try await database.write { db in
             guard try ShelfItemRecord.exists(db, key: key) else { throw ShelfCoverError.itemNotFound }
             try db.execute(sql: "UPDATE shelfItem SET displayName = ? WHERE id = ?", arguments: [title, key])
             switch cover {
@@ -81,7 +81,7 @@ struct GRDBShelfRepository: ShelfRepository {
     }
 
     func saveStatistics(id: UUID, fingerprint: String, statistics: BookStatistics) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             try db.execute(sql: """
                 INSERT OR REPLACE INTO bookStatistic (itemID, fingerprint, pageCount, characterCount)
                 SELECT id, fileFingerprint, ?, ? FROM shelfItem WHERE id = ? AND fileFingerprint = ?
@@ -90,7 +90,7 @@ struct GRDBShelfRepository: ShelfRepository {
     }
 
     func recordReading(itemID: UUID, progress: ReadingProgress, at date: Date) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             try db.execute(
                 sql: """
                     UPDATE shelfItem SET lastPageIndex = ?, lastPageCount = ?, lastOpenedAt = ?
@@ -122,7 +122,7 @@ struct GRDBShelfRepository: ShelfRepository {
     }
 
     func save(folder: ShelfFolder) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             try ShelfFolderRecord(folder).save(db)
         }
     }
@@ -143,7 +143,7 @@ struct GRDBShelfRepository: ShelfRepository {
 
     private func save(_ importedContent: ImportedShelfContent, restoring: Bool) async throws {
         try Self.validate(importedContent)
-        try await database.writer.write { db in
+        try await database.write { db in
             let sample = importedContent.item.sample
             if let sample {
                 let sql = "SELECT 1 FROM installedSample WHERE title = ?" + (restoring ? " AND itemID IS NOT NULL" : "")
@@ -172,7 +172,7 @@ struct GRDBShelfRepository: ShelfRepository {
     func saveDirectoryBooks(_ books: [ImportedShelfContent], replacing oldID: UUID?) async throws {
         for book in books { try Self.validate(book) }
         try Task.checkCancellation()
-        try await database.writer.write { db in
+        try await database.write { db in
             // Write the retained book first to free its previous path and page IDs.
             if let oldID {
                 guard let retained = books.first(where: { $0.item.id == oldID }),
@@ -213,7 +213,7 @@ struct GRDBShelfRepository: ShelfRepository {
     func saveRelocation(item: ShelfItem, source: ContentSource) async throws {
         try Self.validate(item: item, source: source)
 
-        try await database.writer.write { db in
+        try await database.write { db in
             try Self.saveMetadata(item, in: db)
             try ContentSourceRecord(source).save(db)
         }
@@ -232,7 +232,7 @@ struct GRDBShelfRepository: ShelfRepository {
         )
         try Self.validate(content)
 
-        try await database.writer.write { db in
+        try await database.write { db in
             try Self.saveMetadata(item, in: db)
             try ContentSourceRecord(source).save(db)
             guard let manifest else { return }
@@ -249,7 +249,7 @@ struct GRDBShelfRepository: ShelfRepository {
     }
 
     func markUnavailable(itemID: UUID) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             let key = itemID.uuidString.lowercased()
             guard let itemRecord = try ShelfItemRecord.fetchOne(db, key: key) else {
                 return
@@ -275,7 +275,7 @@ struct GRDBShelfRepository: ShelfRepository {
     }
 
     func markManagedSourceAvailable(itemID: UUID) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             let key = itemID.uuidString.lowercased()
             guard let itemRecord = try ShelfItemRecord.fetchOne(db, key: key),
                   let sourceRecord = try ContentSourceRecord
@@ -361,7 +361,7 @@ struct GRDBShelfRepository: ShelfRepository {
         } catch {
             throw RepositoryValidationError.invalidManagedRelativePath
         }
-        try await database.writer.write { db in
+        try await database.write { db in
             _ = try ManagedSourcePreferenceRecord.deleteOne(db, key: path.value)
         }
     }
@@ -411,7 +411,7 @@ struct GRDBShelfRepository: ShelfRepository {
         let trimmed = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
 
-        try await database.writer.write { db in
+        try await database.write { db in
             try db.execute(
                 sql: "UPDATE shelfItem SET displayName = ? WHERE id = ?",
                 arguments: [trimmed, itemID.uuidString.lowercased()]
@@ -421,7 +421,7 @@ struct GRDBShelfRepository: ShelfRepository {
 
     func move(itemIDs: [UUID], to folderID: UUID?) async throws {
         let destination = folderID?.uuidString.lowercased()
-        try await database.writer.write { db in
+        try await database.write { db in
             for id in itemIDs {
                 try db.execute(
                     sql: "UPDATE shelfItem SET folderID = ? WHERE id = ?",
@@ -432,7 +432,7 @@ struct GRDBShelfRepository: ShelfRepository {
     }
 
     func remove(itemIDs: [UUID]) async throws {
-        try await database.writer.write { db in
+        try await database.write { db in
             for id in itemIDs {
                 let key = id.uuidString.lowercased()
                 guard let itemRecord = try ShelfItemRecord.fetchOne(db, key: key) else {

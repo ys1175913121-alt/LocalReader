@@ -6,7 +6,7 @@ struct UnifiedImagePageLoader: ImagePageLoading, Sendable {
 
     init(
         securityScope: SecurityScope = .system,
-        archiveCache: ArchivePageCache = ArchivePageCache()
+        archiveCache: ArchivePageCache? = ArchivePageCache()
     ) {
         directoryLoader = DirectoryImagePageLoader(securityScope: securityScope)
         archiveLoader = ArchivePageImageLoader(
