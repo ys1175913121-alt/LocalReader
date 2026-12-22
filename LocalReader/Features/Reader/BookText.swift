@@ -13,10 +13,10 @@ struct BookText: Equatable, Sendable {
         case tooLarge, invalidText, invalidEPUB, noText
         var errorDescription: String? {
             switch self {
-            case .tooLarge: "正文过大，暂时只支持展开后 24 MB 以内的文字书。"
-            case .invalidText: "无法识别文字编码，请尝试另存为 UTF-8。"
-            case .invalidEPUB: "无法读取 EPUB 的目录或正文。请检查文件是否完整、未加密且包含有效的文字章节。"
-            case .noText: "没有找到可阅读的文字。纯图片 EPUB 暂不支持。"
+            case .tooLarge: L10n.text("正文过大，暂时只支持展开后 24 MB 以内的文字书。")
+            case .invalidText: L10n.text("无法识别文字编码，请尝试另存为 UTF-8。")
+            case .invalidEPUB: L10n.text("无法读取 EPUB 的目录或正文。请检查文件是否完整、未加密且包含有效的文字章节。")
+            case .noText: L10n.text("没有找到可阅读的文字。纯图片 EPUB 暂不支持。")
             }
         }
     }
@@ -118,7 +118,7 @@ struct BookText: Equatable, Sendable {
             let body = section.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !body.isEmpty {
                 let title = section.heading.trimmingCharacters(in: .whitespacesAndNewlines)
-                chapters.append(Chapter(title: title.isEmpty ? "第 \(chapters.count + 1) 节" : title, body: body))
+                chapters.append(Chapter(title: title.isEmpty ? L10n.text("第 %@ 节", String(chapters.count + 1)) : title, body: body))
             }
         }
         guard !chapters.isEmpty else { throw Failure.noText }

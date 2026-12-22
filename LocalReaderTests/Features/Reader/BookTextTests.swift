@@ -31,7 +31,7 @@ final class BookTextTests: XCTestCase {
         XCTAssertFalse(item.isComic)
         let session = try await ReaderPreparationService(repository: repo, bookmarkCoder: coder).prepare(itemID: item.id)
         let text = try XCTUnwrap(session.content.book)
-        XCTAssertEqual(text.chapters.map(\.title), ["序章", "第 2 节"])
+        XCTAssertEqual(text.chapters.map(\.title), ["序章", L10n.text("第 %@ 节", "2")])
         XCTAssertEqual(text.chapters.last?.body, "后记。")
         XCTAssertEqual(try BookStatistics.read(url: url, format: .epub).characters, 8)
     }

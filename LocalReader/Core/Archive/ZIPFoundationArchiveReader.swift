@@ -10,13 +10,13 @@ enum ArchiveReadError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .unreadableArchive:
-            "无法读取这个压缩包。"
+            L10n.text("无法读取这个压缩包。")
         case .missingEntry:
-            "压缩包中的页面已经不存在。"
+            L10n.text("压缩包中的页面已经不存在。")
         case .invalidEntrySize:
-            "压缩包中的文件大小无效。"
+            L10n.text("压缩包中的文件大小无效。")
         case .unreadableEntry:
-            "无法读取压缩包中的文件。"
+            L10n.text("无法读取压缩包中的文件。")
         }
     }
 }

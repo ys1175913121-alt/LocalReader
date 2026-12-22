@@ -21,18 +21,18 @@ enum ShelfCoverError: LocalizedError, Equatable, Sendable {
 
     var errorDescription: String? {
         switch self {
-        case .itemNotFound: "找不到这个书架项目。"
-        case .sourceNotFound: "找不到这个项目的来源。"
-        case .bookmarkMissing: "这个项目缺少本地访问凭据。"
-        case .bookmarkInvalid: "无法恢复这个项目的位置。"
-        case .bookmarkStale: "这个项目的位置已经失效。"
-        case .manifestMissing: "这个项目还没有页面索引。"
-        case .emptyManifest: "这个项目没有可用页面。"
-        case .unsupportedFormat: "当前格式还不能生成封面。"
-        case .invalidTargetSize: "无法确定封面尺寸。"
-        case .invalidPDF: "无法读取 PDF 首页。"
-        case .invalidArchiveCover: "无法读取压缩包首张图片。"
-        case .archiveEntryTooLarge: "压缩包首张图片过大，无法生成封面。"
+        case .itemNotFound: L10n.text("找不到这个书架项目。")
+        case .sourceNotFound: L10n.text("找不到这个项目的来源。")
+        case .bookmarkMissing: L10n.text("这个项目缺少本地访问凭据。")
+        case .bookmarkInvalid: L10n.text("无法恢复这个项目的位置。")
+        case .bookmarkStale: L10n.text("这个项目的位置已经失效。")
+        case .manifestMissing: L10n.text("这个项目还没有页面索引。")
+        case .emptyManifest: L10n.text("这个项目没有可用页面。")
+        case .unsupportedFormat: L10n.text("当前格式还不能生成封面。")
+        case .invalidTargetSize: L10n.text("无法确定封面尺寸。")
+        case .invalidPDF: L10n.text("无法读取 PDF 首页。")
+        case .invalidArchiveCover: L10n.text("无法读取压缩包首张图片。")
+        case .archiveEntryTooLarge: L10n.text("压缩包首张图片过大，无法生成封面。")
         }
     }
 }

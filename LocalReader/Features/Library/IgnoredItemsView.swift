@@ -12,7 +12,7 @@ struct IgnoredItemsView: View {
             Group {
                 if items.isEmpty {
                     ContentUnavailableView(
-                        "没有已忽略项目",
+                        L10n.text("没有已忽略项目"),
                         systemImage: "eye.slash"
                     )
                 } else {
@@ -32,11 +32,11 @@ struct IgnoredItemsView: View {
                                 Image(systemName: "arrow.uturn.backward")
                             }
                             .buttonStyle(.borderless)
-                            .accessibilityLabel("恢复 \(item.displayName)")
+                            .accessibilityLabel(L10n.text("恢复 %@", item.displayName))
 
                             Menu {
                                 Button(
-                                    "清除记录",
+                                    L10n.text("清除记录"),
                                     systemImage: "trash",
                                     role: .destructive
                                 ) {
@@ -50,7 +50,7 @@ struct IgnoredItemsView: View {
                     }
                 }
             }
-            .navigationTitle("已忽略项目")
+            .navigationTitle(L10n.text("已忽略项目"))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
                     Button("完成") {

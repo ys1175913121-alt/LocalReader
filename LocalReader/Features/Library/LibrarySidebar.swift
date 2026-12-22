@@ -38,7 +38,7 @@ struct LibrarySidebar: View {
                 }
             }
         }
-        .navigationTitle("目录")
+        .navigationTitle(L10n.text("目录"))
     }
 }
 
@@ -76,7 +76,7 @@ private struct ManagedFolderRow: View {
                             .frame(width: 32, height: 32)
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(isExpanded ? "收起 \(node.name)" : "展开 \(node.name)")
+                    .accessibilityLabel(isExpanded ? L10n.text("收起 %@", node.name) : L10n.text("展开 %@", node.name))
                     .accessibilityIdentifier("toggle-managed-folder-\(node.id)")
                 }
 

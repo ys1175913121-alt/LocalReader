@@ -5,10 +5,10 @@ enum ComicArchiveError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .encrypted: "暂不支持加密压缩包，请先解密后再导入。"
-        case .unsupported: "无法打开压缩包。请确认是完整的单卷 RAR、7Z 或 TAR 图片包，且未加密。"
-        case .corrupt: "压缩包不完整或使用了不支持的压缩方式。请检查文件是否完整、是否分卷或加密。"
-        case .invalidName: "压缩包内有无法识别的文件名，请用 UTF-8 文件名重新打包。"
+        case .encrypted: L10n.text("暂不支持加密压缩包，请先解密后再导入。")
+        case .unsupported: L10n.text("无法打开压缩包。请确认是完整的单卷 RAR、7Z 或 TAR 图片包，且未加密。")
+        case .corrupt: L10n.text("压缩包不完整或使用了不支持的压缩方式。请检查文件是否完整、是否分卷或加密。")
+        case .invalidName: L10n.text("压缩包内有无法识别的文件名，请用 UTF-8 文件名重新打包。")
         }
     }
 }

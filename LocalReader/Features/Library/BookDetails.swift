@@ -79,22 +79,22 @@ struct BookStatistics: Sendable, Equatable {
 extension ShelfItem {
     var pageSummary: String? {
         if let progress = readingProgress { return progress.pageLabel }
-        return totalPages.map { "共 \($0) 页" }
+        return totalPages.map { L10n.text("共 %@ 页", String($0)) }
     }
 
     var countSummary: String? {
         guard let count = characterCount else { return nil }
-        if count == 0 && format == .pdf { return "无可提取文字" }
-        return "\(count.formatted()) 字"
+        if count == 0 && format == .pdf { return L10n.text("无可提取文字") }
+        return L10n.text("%@ 字", count.formatted(.number.locale(L10n.locale)))
     }
 }
 
 extension Date {
     var readingTime: String {
         let calendar = Calendar.current
-        let clock = formatted(.dateTime.locale(Locale(identifier: "zh_CN")).hour().minute())
-        if calendar.isDateInToday(self) { return "今天 " + clock }
-        if calendar.isDateInYesterday(self) { return "昨天 " + clock }
-        return formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day())
+        let clock = formatted(.dateTime.locale(L10n.locale).hour().minute())
+        if calendar.isDateInToday(self) { return L10n.text("今天 %@", clock) }
+        if calendar.isDateInYesterday(self) { return L10n.text("昨天 %@", clock) }
+        return formatted(.dateTime.locale(L10n.locale).year().month().day())
     }
 }

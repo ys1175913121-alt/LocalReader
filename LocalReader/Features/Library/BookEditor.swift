@@ -64,21 +64,21 @@ struct BookEditor: View {
                     let current = store.items.first { $0.id == item.id } ?? item
                     LabeledContent("原文件", value: item.originalFileName)
                     if let pages = current.totalPages ?? current.readingProgress?.pageCount {
-                        LabeledContent("总页数", value: "\(pages) 页")
+                        LabeledContent("总页数", value: L10n.text("%@ 页", String(pages)))
                     }
                     if current.supportsTextCount {
                         LabeledContent("总字数", value: current.countSummary ??
-                            (store.unavailableCounts.contains(item.id) || current.status != .available ? "暂时无法统计" : "统计中…"))
+                            (store.unavailableCounts.contains(item.id) || current.status != .available ? L10n.text("暂时无法统计") : L10n.text("统计中…")))
                         Text("仅计算可提取的汉字、字母和数字，不含空格和标点。图片中的文字不计入。")
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    LabeledContent("导入时间", value: item.createdAt.formatted(.dateTime.locale(Locale(identifier: "zh_CN")).year().month().day().hour().minute()))
+                    LabeledContent("导入时间", value: item.createdAt.formatted(.dateTime.locale(L10n.locale).year().month().day().hour().minute()))
                     if item.readingProgress != nil, let date = item.lastOpenedAt {
                         LabeledContent("最近阅读", value: date.readingTime)
                     }
                 }
             }
-            .navigationTitle("编辑书籍")
+            .navigationTitle(L10n.text("编辑书籍"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() }.disabled(saving) }
@@ -107,7 +107,7 @@ struct BookEditor: View {
                     try Task.checkCancellation()
                     change = .replace(jpeg)
                 } catch {
-                    if !Task.isCancelled { errorMessage = "未能读取图片，请选择其他图片。" }
+                    if !Task.isCancelled { errorMessage = L10n.text("未能读取图片，请选择其他图片。") }
                 }
                 if !Task.isCancelled { selection = nil }
             }

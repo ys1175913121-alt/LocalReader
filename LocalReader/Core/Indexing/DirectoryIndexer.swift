@@ -9,11 +9,11 @@ enum DirectoryIndexError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .notDirectory:
-            "选择的位置不是文件夹。"
+            L10n.text("选择的位置不是文件夹。")
         case .enumerationFailed:
-            "无法读取所选文件夹。"
+            L10n.text("无法读取所选文件夹。")
         case .noImages:
-            "所选文件夹中没有可读取的图片。"
+            L10n.text("所选文件夹中没有可读取的图片。")
         }
     }
 }

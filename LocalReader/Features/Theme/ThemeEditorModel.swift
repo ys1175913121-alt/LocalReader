@@ -161,7 +161,7 @@ final class ThemeEditorModel {
             draft = originalTheme
         } else {
             draft = LocalTheme(
-                name: "新主题",
+                name: L10n.text("新主题"),
                 isBuiltIn: false,
                 isActive: false,
                 pages: LocalTheme.defaultPages

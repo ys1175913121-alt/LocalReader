@@ -27,19 +27,19 @@ enum ArchiveIndexError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .noImages:
-            "压缩包中没有可读取的图片。"
+            L10n.text("压缩包中没有可读取的图片。")
         case .unsafePath:
-            "压缩包包含不安全路径，已停止读取。"
+            L10n.text("压缩包包含不安全路径，已停止读取。")
         case .symbolicLink:
-            "压缩包包含符号链接，已停止读取。"
+            L10n.text("压缩包包含符号链接，已停止读取。")
         case .tooManyEntries:
-            "压缩包项目数量超过安全上限。"
+            L10n.text("压缩包项目数量超过安全上限。")
         case .expandedSizeLimit:
-            "压缩包预计展开大小超过安全上限。"
+            L10n.text("压缩包预计展开大小超过安全上限。")
         case .expansionRatioLimit:
-            "压缩包展开比例异常，已停止读取。"
+            L10n.text("压缩包展开比例异常，已停止读取。")
         case .pageSizeLimit:
-            "压缩包中有单页文件超过安全上限。"
+            L10n.text("压缩包中有单页文件超过安全上限。")
         }
     }
 }

@@ -90,7 +90,7 @@ final class ThemeStore {
             throw ThemeStoreError.themeNotFound
         }
         let copyName = try Self.validatedName(
-            name ?? "\(source.name) 副本"
+            name ?? L10n.text("%@ 副本", source.isBuiltIn ? L10n.text("默认") : source.name)
         )
         let copy = LocalTheme(
             name: copyName,

@@ -38,7 +38,7 @@ final class ThemeEditorViewTests: XCTestCase {
 
         model.cancel()
 
-        XCTAssertEqual(model.name, "新主题")
+        XCTAssertEqual(model.name, L10n.text("新主题"))
         XCTAssertNil(model.draft.pages[.library]?.assetID)
         let persistedAsset = try await context.repository.asset(id: stored.id)
         XCTAssertNil(persistedAsset)
@@ -91,7 +91,7 @@ final class ThemeEditorViewTests: XCTestCase {
             themeID: context.store.activeTheme.id
         )
 
-        XCTAssertEqual(copy.name, "默认 副本")
+        XCTAssertEqual(copy.name, L10n.text("%@ 副本", L10n.text("默认")))
     }
 
     func testSaveRemovesPendingAssetsThatAreNoLongerReferenced() async throws {

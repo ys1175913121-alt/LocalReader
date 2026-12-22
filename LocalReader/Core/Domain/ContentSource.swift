@@ -8,10 +8,10 @@ enum SourceKind: String, Codable, Sendable {
 
     var displayName: String {
         switch self {
-        case .localFile: "文件"
-        case .imageDirectory: "图片文件夹"
-        case .archive: "压缩包"
-        case .remoteURL: "远程文件"
+        case .localFile: L10n.text("文件")
+        case .imageDirectory: L10n.text("图片文件夹")
+        case .archive: L10n.text("压缩包")
+        case .remoteURL: L10n.text("远程文件")
         }
     }
 }

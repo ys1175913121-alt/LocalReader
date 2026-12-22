@@ -15,7 +15,7 @@ final class FileGridTests: XCTestCase {
             managedRelativePath: "资料/Book.cbz"
         )
 
-        XCTAssertEqual(presentation.renameTitle, "重命名文件")
+        XCTAssertEqual(presentation.renameTitle, L10n.text("重命名文件"))
         XCTAssertTrue(presentation.canMoveManagedFile)
     }
 
@@ -36,9 +36,9 @@ final class FileGridTests: XCTestCase {
             managedRelativePath: "Album"
         )
 
-        XCTAssertEqual(externalPresentation.renameTitle, "修改显示名称")
+        XCTAssertEqual(externalPresentation.renameTitle, L10n.text("修改显示名称"))
         XCTAssertFalse(externalPresentation.canMoveManagedFile)
-        XCTAssertEqual(directoryPresentation.renameTitle, "修改显示名称")
+        XCTAssertEqual(directoryPresentation.renameTitle, L10n.text("修改显示名称"))
         XCTAssertFalse(directoryPresentation.canMoveManagedFile)
     }
 

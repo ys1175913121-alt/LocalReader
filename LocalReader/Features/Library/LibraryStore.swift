@@ -2,6 +2,8 @@ import Foundation
 import Observation
 
 enum ShelfSort: String, CaseIterable, Identifiable {
+    var displayTitle: String { L10n.text(rawValue) }
+
     case source = "目录顺序"
     case newest = "最近导入"
     case oldest = "最早导入"
@@ -49,6 +51,8 @@ enum ShelfSort: String, CaseIterable, Identifiable {
 }
 
 enum ShelfFilter: String, CaseIterable {
+    var displayTitle: String { L10n.text(rawValue) }
+
     case all = "全部", comics = "漫画", pdf = "PDF", books = "电子书"
 }
 
@@ -320,8 +324,11 @@ final class LibraryStore {
             do {
                 try await load()
                 if !result.failures.isEmpty {
-                    syncSummary = "新增 \(result.importedCount)，更新 \(result.updatedCount)，跳过 "
-                        + "\(result.skippedCount)，失败 \(result.failures.count)。"
+                    syncSummary = L10n.text(
+                        "新增 %@，更新 %@，跳过 %@，失败 %@。",
+                        String(result.importedCount), String(result.updatedCount),
+                        String(result.skippedCount), String(result.failures.count)
+                    )
                 } else {
                     syncSummary = nil
                 }

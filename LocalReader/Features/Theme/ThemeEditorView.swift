@@ -40,7 +40,7 @@ struct ThemeEditorView: View {
                 #endif
             }
         }
-        .navigationTitle(model.name.isEmpty ? "主题编辑" : model.name)
+        .navigationTitle(model.name.isEmpty ? L10n.text("主题编辑") : model.name)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) {
                 Button("取消") {
@@ -99,7 +99,7 @@ struct ThemeEditorView: View {
                 Label(slot.displayName, systemImage: icon(for: slot))
                     .tag(slot)
             }
-            .navigationTitle("页面")
+            .navigationTitle(L10n.text("页面"))
         } detail: {
             HStack(spacing: 24) {
                 VStack(alignment: .leading, spacing: 12) {

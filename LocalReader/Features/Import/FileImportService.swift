@@ -14,11 +14,11 @@ enum FileImportError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingSource:
-            "无法恢复这个文件的来源记录。"
+            L10n.text("无法恢复这个文件的来源记录。")
         case .sourceKindChanged:
-            "文件类型已经改变，请先从书架移除旧记录。"
+            L10n.text("文件类型已经改变，请先从书架移除旧记录。")
         case .formatChanged:
-            "文件格式已经改变，请先从书架移除旧记录。"
+            L10n.text("文件格式已经改变，请先从书架移除旧记录。")
         }
     }
 }

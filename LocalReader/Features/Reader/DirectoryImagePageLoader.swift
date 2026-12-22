@@ -11,13 +11,13 @@ enum DirectoryImageLoadingError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidRelativePath:
-            "页面索引包含不安全的图片路径。"
+            L10n.text("页面索引包含不安全的图片路径。")
         case .escapedAuthorizedRoot:
-            "图片路径超出了已授权的文件夹。"
+            L10n.text("图片路径超出了已授权的文件夹。")
         case .invalidTargetSize:
-            "无法确定页面的显示尺寸。"
+            L10n.text("无法确定页面的显示尺寸。")
         case .invalidImage:
-            "这张图片已损坏或不是受支持的图片格式。"
+            L10n.text("这张图片已损坏或不是受支持的图片格式。")
         }
     }
 }

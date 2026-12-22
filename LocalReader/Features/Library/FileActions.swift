@@ -8,7 +8,7 @@ struct FileActionPresentation: Equatable {
         canMoveManagedFile = managedRelativePath != nil
             && item.sourceKind != .imageDirectory
             && item.status == .available
-        renameTitle = canMoveManagedFile ? "重命名文件" : "修改显示名称"
+        renameTitle = canMoveManagedFile ? L10n.text("重命名文件") : L10n.text("修改显示名称")
     }
 }
 
@@ -31,7 +31,7 @@ struct FileActions: ViewModifier {
         content.contextMenu {
             if item.status == .unavailable {
                 Button(
-                    item.sourceKind == .imageDirectory ? "重新选择文件夹" : "重新定位原文件",
+                    item.sourceKind == .imageDirectory ? L10n.text("重新选择文件夹") : L10n.text("重新定位原文件"),
                     systemImage: "arrow.triangle.2.circlepath",
                     action: onRelocate
                 )
@@ -40,7 +40,7 @@ struct FileActions: ViewModifier {
             if presentation.canMoveManagedFile {
                 Button(presentation.renameTitle, systemImage: "doc", action: onRename)
                 Button(
-                    "移动到本地文件夹",
+                    L10n.text("移动到本地文件夹"),
                     systemImage: "folder.badge.gearshape",
                     action: onMoveManagedFile
                 )
@@ -56,7 +56,7 @@ struct FileActions: ViewModifier {
                 }
             }
             Button(
-                "从书架移除",
+                L10n.text("从书架移除"),
                 systemImage: "trash",
                 role: .destructive,
                 action: onRemove
@@ -89,7 +89,7 @@ struct RenameSheet: View {
     var body: some View {
         NavigationStack {
             Form {
-                TextField(changesSourceFile ? "文件名" : "显示名称", text: $name)
+                TextField(changesSourceFile ? L10n.text("文件名") : L10n.text("显示名称"), text: $name)
                 LabeledContent("原始文件名", value: item.originalFileName)
                 if changesSourceFile {
                     Text("保存后会同时修改“文件”App 中的实际文件名；未填写扩展名时会自动保留原扩展名。")
@@ -97,7 +97,7 @@ struct RenameSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle(changesSourceFile ? "重命名文件" : "修改名称")
+            .navigationTitle(changesSourceFile ? L10n.text("重命名文件") : L10n.text("修改名称"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {
@@ -165,7 +165,7 @@ struct ManagedFileMoveSheet: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("移动到本地文件夹")
+            .navigationTitle(L10n.text("移动到本地文件夹"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") { dismiss() }
@@ -194,7 +194,7 @@ struct NewFolderSheet: View {
             Form {
                 TextField("文件夹名称", text: $name)
             }
-            .navigationTitle("新建文件夹")
+            .navigationTitle(L10n.text("新建文件夹"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("取消") {

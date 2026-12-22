@@ -23,7 +23,7 @@ struct ResumeDock: View {
                 }.contentShape(Rectangle())
             }
             .accessibilityIdentifier("continue-reading")
-            .accessibilityLabel("继续阅读，\(book.displayName)，\(book.pageSummary ?? "")")
+            .accessibilityLabel(L10n.text("继续阅读，%@，%@", book.displayName, book.pageSummary ?? ""))
             Divider().frame(height: 32)
             Button(action: showDesk) {
                 VStack(spacing: 3) {
@@ -87,6 +87,7 @@ struct ReadingDesk<Actions: View>: View {
             VStack(spacing: 0) {
                 HStack(spacing: compact ? 0 : 12) {
                     Text("书桌").font(.system(size: compact ? 31 : 38, weight: .bold, design: .serif))
+                        .lineLimit(1).minimumScaleFactor(0.7)
                     Spacer()
                     actions()
                 }
@@ -116,7 +117,7 @@ struct ReadingDesk<Actions: View>: View {
                     Button(action: allFiles) {
                         HStack(spacing: 9) {
                             Text("全部文件").font(.headline)
-                            Text("\(total) 本").font(.subheadline).opacity(0.67)
+                            Text(L10n.text("%@ 本", String(total))).font(.subheadline).opacity(0.67)
                             Image(systemName: "chevron.down").font(.body.bold())
                         }.frame(minHeight: 56).contentShape(Rectangle())
                     }
@@ -128,6 +129,7 @@ struct ReadingDesk<Actions: View>: View {
                     }
                     .accessibilityIdentifier("desk-recent")
                 }
+                .lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.bottom, compact ? 2 : 20)
             }
             .padding(.horizontal, compact ? 22 : min(80, size.width * 0.06))
@@ -139,7 +141,7 @@ struct ReadingDesk<Actions: View>: View {
     }
 
     private func details(_ book: ShelfItem, wide: Bool, compact: Bool) -> some View {
-        let info = [book.sample == nil ? nil : "内置样书", book.isComic ? "漫画" : book.format.rawValue.uppercased(),
+        let info = [book.sample == nil ? nil : L10n.text("内置样书"), book.isComic ? L10n.text("漫画") : book.format.rawValue.uppercased(),
                     book.pageSummary, book.countSummary].compactMap { $0 }.joined(separator: "  ·  ")
         return VStack(alignment: wide ? .leading : .center, spacing: wide ? 20 : 10) {
             HStack(spacing: 7) {
@@ -153,13 +155,14 @@ struct ReadingDesk<Actions: View>: View {
                 .accessibilityLabel("编辑书籍").accessibilityIdentifier("desk-edit")
             }
             Text(info).font(.subheadline.monospacedDigit()).opacity(0.75)
+                .fixedSize(horizontal: false, vertical: true)
                 .multilineTextAlignment(wide ? .leading : .center)
             if wide, let excerpt = book.sample?.excerpt {
                 Text(excerpt).font(.system(.body, design: .serif)).lineSpacing(7).opacity(0.84)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Button { open(book) } label: {
-                Label(book.readingProgress == nil ? "开始阅读" : "继续阅读", systemImage: "book")
+                Label(book.readingProgress == nil ? L10n.text("开始阅读") : L10n.text("继续阅读"), systemImage: "book")
                     .font(.headline).frame(maxWidth: wide ? 245 : 255, minHeight: 54)
                     .foregroundStyle(.white).background(ink, in: Capsule())
             }
@@ -211,7 +214,7 @@ struct ReadingDesk<Actions: View>: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { open(book) }
-                .accessibilityLabel("打开\(book.displayName)")
+                .accessibilityLabel(L10n.text("打开%@", book.displayName))
                 .accessibilityIdentifier("desk-cover-\(i)")
                 .rotationEffect(.degrees(tilt + Double(shift / 16)))
                 .offset(x: ([CGFloat(-35), 0, 12][i] * scale) + shift,
@@ -232,7 +235,7 @@ struct ReadingDesk<Actions: View>: View {
                             .frame(minHeight: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(book.displayName)，第 \(progress.pageIndex + 1) 页")
+                    .accessibilityLabel(L10n.text("%@，第 %@ 页", book.displayName, String(progress.pageIndex + 1)))
                     .accessibilityIdentifier("desk-ribbon-\(i)")
                     .rotationEffect(.degrees([-5.0, 5, 10][i]))
                     .offset(x: [CGFloat(99), 127, 140][i] * scale + (i == 0 && !reduceMotion ? drag : 0),

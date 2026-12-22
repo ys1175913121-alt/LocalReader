@@ -12,7 +12,7 @@ enum DirectoryImportError: LocalizedError {
     case missingSource
 
     var errorDescription: String? {
-        "无法恢复这个文件夹的来源记录。"
+        L10n.text("无法恢复这个文件夹的来源记录。")
     }
 }
 

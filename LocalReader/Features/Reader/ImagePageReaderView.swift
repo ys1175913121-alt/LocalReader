@@ -60,7 +60,7 @@ struct ReaderView: View {
                 if isText { document } else { document.ignoresSafeArea() }
                 if let documentError {
                     ContentUnavailableView {
-                        Label(isText ? "无法打开文字书" : "无法打开 PDF", systemImage: "doc.richtext")
+                        Label(isText ? L10n.text("无法打开文字书") : L10n.text("无法打开 PDF"), systemImage: "doc.richtext")
                     } description: {
                         Text(documentError)
                     } actions: {
@@ -123,7 +123,7 @@ struct ReaderView: View {
         .accessibilityIdentifier(isPDF ? "pdf-page-reader" : isText ? "text-page-reader" : "image-page-reader")
         .statusBarHidden(!showsChrome)
         .alert("跳转到第几页？", isPresented: $showsJump) {
-            TextField("1 至 \(pageCount)", text: $jumpText).keyboardType(.numberPad)
+            TextField(L10n.text("1 至 %@", String(pageCount)), text: $jumpText).keyboardType(.numberPad)
             Button("跳转") {
                 if let number = Int(jumpText), (1...pageCount).contains(number) {
                     currentPageIndex = number - 1
@@ -187,7 +187,7 @@ struct ReaderView: View {
             if isText {
                 Menu {
                     ForEach([16, 18, 20, 22, 24, 28], id: \.self) { size in
-                        Button("\(size) 号", systemImage: textSize == Double(size) ? "checkmark" : "textformat.size") {
+                        Button(L10n.text("%@ 号", String(size)), systemImage: textSize == Double(size) ? "checkmark" : "textformat.size") {
                             textSize = Double(size)
                         }
                     }
@@ -201,7 +201,7 @@ struct ReaderView: View {
                         }
                     }
                 } label: { icon(pageMode == .automatic ? "book" : pageMode.symbolName) }
-                .accessibilityLabel("页面模式：\(pageMode.title)")
+                .accessibilityLabel(L10n.text("页面模式：%@", pageMode.title))
                 .accessibilityIdentifier("reader-page-mode-menu")
 
                 Menu {
@@ -211,7 +211,7 @@ struct ReaderView: View {
                         }
                     }
                 } label: { icon(direction == .automatic ? "arrow.up.and.down.and.arrow.left.and.right" : direction.symbolName) }
-                .accessibilityLabel("翻页方向：\(direction.title)")
+                .accessibilityLabel(L10n.text("翻页方向：%@", direction.title))
                 .accessibilityIdentifier("reader-scroll-direction-menu")
             }
         }
@@ -261,22 +261,22 @@ struct ReaderView: View {
                 Spacer(minLength: 0)
                 Menu {
                     ForEach([3.0, 5.0, 10.0, 15.0], id: \.self) { seconds in
-                        Button("每 \(Int(seconds)) 秒", systemImage: interval == seconds ? "checkmark" : "timer") {
+                        Button(L10n.text("每 %@ 秒", String(Int(seconds))), systemImage: interval == seconds ? "checkmark" : "timer") {
                             interval = seconds
                         }
                     }
                 } label: {
-                    Label("\(Int(interval)) 秒", systemImage: "timer")
+                    Label(L10n.text("%@ 秒", String(Int(interval))), systemImage: "timer")
                         .font(.subheadline.monospacedDigit())
                         .frame(minHeight: 44)
                 }
-                .accessibilityLabel("自动翻页间隔：\(Int(interval)) 秒")
+                .accessibilityLabel(L10n.text("自动翻页间隔：%@ 秒", String(Int(interval))))
                 .accessibilityIdentifier("\(prefix)-auto-page-interval-menu")
                 Button { autoPageTurnEnabled.toggle() } label: {
                     icon(autoPageTurnEnabled ? "pause.fill" : "play.fill")
                 }
                 .disabled(position + 1 >= pages.spreadCount)
-                .accessibilityLabel(autoPageTurnEnabled ? "停止自动翻页" : "开始自动翻页")
+                .accessibilityLabel(autoPageTurnEnabled ? L10n.text("停止自动翻页") : L10n.text("开始自动翻页"))
                 .accessibilityIdentifier("\(prefix)-auto-page-toggle")
             }
             .padding(.leading, 12)

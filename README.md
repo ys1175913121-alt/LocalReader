@@ -4,7 +4,7 @@
 
 > **商用联系**　如需将本项目用于商业用途，请事先联系作者 [1175913121@qq.com](mailto:1175913121@qq.com) 洽谈授权。
 
-[Mac 键鼠操作](#mac) · [iPad 双页阅读](#ipad)
+[Mac 键鼠操作](#mac) · [iPad 双页阅读](#ipad) · [界面语言](#界面语言)
 
 | 左右拨动换书 | 按类型找书 | 点红签续读 |
 | :---: | :---: | :---: |
@@ -38,6 +38,21 @@
 ![内置漫画《夜航线》的双页画面](docs/screenshots/spread.jpg)
 
 Mac 画面在本机录制，iPhone 和 iPad 画面来自模拟器。演示仅使用内置样书。
+
+## 界面语言
+
+打开书桌右上角的齿轮，选择带地球图标的「语言」。点选后立即生效，下次打开仍保留选择。界面支持简体中文、繁體中文、English、日本語、한국어、Español、Français 和 Deutsch。
+
+默认跟随系统，依次匹配设备的首选语言。没有匹配项时使用英语。切换界面语言会更新菜单、阅读进度、日期和提示文字。书名、备注、正文和文件夹路径保持原样。系统文件选择器等由设备控制的界面仍使用系统语言。
+
+<details>
+<summary>查看语言设置、法语书桌和德语书架</summary>
+
+| 语言设置 | Français | Deutsch |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/languages.jpg" width="280" alt="跟随系统和八种可选语言"> | <img src="docs/screenshots/desk-fr.jpg" width="280" alt="法语书桌"> | <img src="docs/screenshots/library-de.jpg" width="280" alt="德语书架"> |
+
+</details>
 
 ## 从书桌开始
 

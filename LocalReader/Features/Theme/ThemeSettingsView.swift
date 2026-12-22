@@ -83,7 +83,7 @@ struct ThemeSettingsView: View {
             }
             .scrollContentBackground(.hidden)
         }
-        .navigationTitle("界面主题")
+        .navigationTitle(L10n.text("界面主题"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button("新建", systemImage: "plus") { showNewTheme = true }
@@ -137,9 +137,9 @@ private struct ThemeRow: View {
             )
             .frame(width: 84, height: 56)
             VStack(alignment: .leading, spacing: 4) {
-                Text(theme.name)
+                Text(theme.isBuiltIn ? L10n.text("默认") : theme.name)
                     .font(.headline)
-                Text(theme.isBuiltIn ? "内置" : "我的主题")
+                Text(theme.isBuiltIn ? L10n.text("内置") : L10n.text("我的主题"))
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

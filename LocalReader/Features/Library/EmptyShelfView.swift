@@ -62,10 +62,10 @@ struct EmptyShelfView: View {
                 .multilineTextAlignment(wide ? .leading : .center)
                 .padding(.top, 12)
                 .padding(.bottom, compact ? 26 : 35)
-            importButton(title: "打开文件", symbol: "doc.badge.plus",
-                         detail: "PDF、EPUB、漫画压缩包", primary: true, action: openFile)
-            importButton(title: "导入文件夹", symbol: "photo.on.rectangle",
-                         detail: "保留目录，图片分册", primary: false, action: openFolder)
+            importButton(title: L10n.text("打开文件"), symbol: "doc.badge.plus",
+                         detail: L10n.text("PDF、EPUB、漫画压缩包"), primary: true, action: openFile)
+            importButton(title: L10n.text("导入文件夹"), symbol: "photo.on.rectangle",
+                         detail: L10n.text("保留目录，图片分册"), primary: false, action: openFolder)
                 .padding(.top, 13)
             Button { showHelp = true } label: {
                 Label("如何把书传到这里？", systemImage: "questionmark.circle")
@@ -110,12 +110,12 @@ private struct ImportHelp: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 25) {
-                    help("从“文件”选择", "点“打开文件”，选择本机或 iCloud 云盘中的 PDF、电子书或漫画压缩包，再点“加入书架”。", "doc")
-                    help("从电脑传书", "用隔空投送将书存到“文件”，也可以用 Mac 访达的“文件”标签，把书拖到“本地阅读”。", "laptopcomputer")
-                    help("自动加入书架", "把书移到“文件”App 的本机目录下的“本地阅读”文件夹。回到书架会自动扫描，也可在加号菜单中手动扫描。", "folder")
+                    help(L10n.text("从“文件”选择"), L10n.text("点“打开文件”，选择本机或 iCloud 云盘中的 PDF、电子书或漫画压缩包，再点“加入书架”。"), "doc")
+                    help(L10n.text("从电脑传书"), L10n.text("用隔空投送将书存到“文件”，也可以用 Mac 访达的“文件”标签，把书拖到“本地阅读”。"), "laptopcomputer")
+                    help(L10n.text("自动加入书架"), L10n.text("把书移到“文件”App 的本机目录下的“本地阅读”文件夹。回到书架会自动扫描，也可在加号菜单中手动扫描。"), "folder")
                 }.padding(26)
             }
-            .navigationTitle("导入图书").navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(L10n.text("导入图书")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } }
             }

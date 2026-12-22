@@ -46,23 +46,23 @@ struct ThemeParameterControls: View {
             }
 
             Section("可读性") {
-                slider("遮罩", value: binding(
+                slider(L10n.text("遮罩"), value: binding(
                     get: { model.currentPage.overlayOpacity },
                     set: { value in model.updateCurrentPage { $0.overlayOpacity = value } }
                 ), range: 0...1)
-                slider("亮度", value: binding(
+                slider(L10n.text("亮度"), value: binding(
                     get: { model.currentPage.brightness },
                     set: { value in model.updateCurrentPage { $0.brightness = value } }
                 ), range: -1...1)
-                slider("模糊", value: binding(
+                slider(L10n.text("模糊"), value: binding(
                     get: { model.currentPage.blurRadius },
                     set: { value in model.updateCurrentPage { $0.blurRadius = value } }
                 ), range: 0...24)
-                slider("背景透明度", value: binding(
+                slider(L10n.text("背景透明度"), value: binding(
                     get: { model.currentPage.backgroundOpacity },
                     set: { value in model.updateCurrentPage { $0.backgroundOpacity = value } }
                 ), range: 0...1)
-                slider("内容卡片透明度", value: binding(
+                slider(L10n.text("内容卡片透明度"), value: binding(
                     get: { model.currentPage.cardOpacity },
                     set: { value in model.updateCurrentPage { $0.cardOpacity = value } }
                 ), range: 0...1)

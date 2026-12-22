@@ -93,7 +93,7 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
         startedSecurityScope = url.startAccessingSecurityScopedResource()
         guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else {
             Task { @MainActor [weak self] in
-                self?.onError?("请确认文件完整、未加密且仍可访问。")
+                self?.onError?(L10n.text("请确认文件完整、未加密且仍可访问。"))
             }
             return
         }

@@ -10,11 +10,11 @@ enum ThemePageSlot: String, CaseIterable, Codable, Hashable, Identifiable, Senda
     var displayName: String {
         switch self {
         case .launch:
-            return "启动页"
+            return L10n.text("启动页")
         case .library:
-            return "书架"
+            return L10n.text("书架")
         case .settings:
-            return "设置"
+            return L10n.text("设置")
         }
     }
 }

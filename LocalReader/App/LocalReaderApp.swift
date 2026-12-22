@@ -118,6 +118,7 @@ struct LocalReaderApp: App {
                     themeAssetStore: themeAssetStore
                 )
             }
+            .environment(\.locale, L10n.locale)
         }
     }
 

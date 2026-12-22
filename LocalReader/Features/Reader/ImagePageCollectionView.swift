@@ -540,7 +540,7 @@ final class ZoomableImagePageCell: UICollectionViewCell, UIScrollViewDelegate {
         errorLabel.textAlignment = .center
 
         retryButton.configuration = .bordered()
-        retryButton.configuration?.title = "重试"
+        retryButton.configuration?.title = L10n.text("重试")
         retryButton.tintColor = .white
         retryButton.addTarget(self, action: #selector(retry), for: .touchUpInside)
 
@@ -614,8 +614,8 @@ final class ZoomableImagePageCell: UICollectionViewCell, UIScrollViewDelegate {
         self.rootURL = rootURL
         self.page = page
         self.loader = loader
-        imageView.accessibilityLabel = "第 \(page.pageIndex + 1) 页"
-        retryButton.accessibilityLabel = "重试第 \(page.pageIndex + 1) 页"
+        imageView.accessibilityLabel = L10n.text("第 %@ 页", String(page.pageIndex + 1))
+        retryButton.accessibilityLabel = L10n.text("重试第 %@ 页", String(page.pageIndex + 1))
         setNeedsLayout()
     }
 

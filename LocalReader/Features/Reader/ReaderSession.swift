@@ -44,9 +44,9 @@ extension PageManifest {
         var previous: String?
         var result = [ReaderChapter]()
         for page in pages {
-            let path = page.chapterPath ?? "卷首"
+            let path = page.chapterPath ?? ""
             if previous != path {
-                result.append(ReaderChapter(title: path, page: page.pageIndex))
+                result.append(ReaderChapter(title: page.chapterPath ?? L10n.text("卷首"), page: page.pageIndex))
                 previous = path
             }
         }

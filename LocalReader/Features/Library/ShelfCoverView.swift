@@ -13,7 +13,7 @@ enum ShelfCoverPlaceholder {
         if sourceKind == .imageDirectory {
             return ShelfCoverPresentation(
                 symbolName: "photo.on.rectangle.angled",
-                formatLabel: "图片"
+                formatLabel: L10n.text("图片")
             )
         }
         if sourceKind == .archive {
@@ -36,7 +36,7 @@ enum ShelfCoverPlaceholder {
         }
         return ShelfCoverPresentation(
             symbolName: "doc",
-            formatLabel: format == .unknown ? "文件" : format.rawValue.uppercased()
+            formatLabel: format == .unknown ? L10n.text("文件") : format.rawValue.uppercased()
         )
     }
 }

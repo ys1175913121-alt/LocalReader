@@ -17,7 +17,7 @@ struct ManagedLibraryHierarchy: Equatable, Sendable {
     let root: Node
 
     init(entries: [Entry]) {
-        var root = Node(id: "", name: "本地阅读", itemIDs: [], children: [])
+        var root = Node(id: "", name: L10n.text("本地阅读"), itemIDs: [], children: [])
         let comparator = NaturalPathSort()
         let sortedEntries = entries.sorted {
             comparator.compare($0.relativePath, $1.relativePath) == .orderedAscending

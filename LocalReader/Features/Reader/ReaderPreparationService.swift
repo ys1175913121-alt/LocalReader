@@ -20,35 +20,35 @@ enum ReaderPreparationError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .itemNotFound:
-            "书架中找不到这个项目。"
+            L10n.text("书架中找不到这个项目。")
         case .itemUnavailable:
-            "这个项目当前不可用，请重新选择源文件夹。"
+            L10n.text("这个项目当前不可用，请重新选择源文件夹。")
         case .activeSourceMissing:
-            "这个项目没有可读取的活动来源。"
+            L10n.text("这个项目没有可读取的活动来源。")
         case .sourceNotFound:
-            "找不到这个项目的来源记录。"
+            L10n.text("找不到这个项目的来源记录。")
         case .sourceOwnershipMismatch:
-            "来源记录与书架项目不匹配。"
+            L10n.text("来源记录与书架项目不匹配。")
         case .sourceUnavailable:
-            "这个文件当前不可用，请重新选择来源。"
+            L10n.text("这个文件当前不可用，请重新选择来源。")
         case .unsupportedSource:
-            "当前来源暂不支持阅读。"
+            L10n.text("当前来源暂不支持阅读。")
         case .unsupportedReader:
-            "这个项目暂不支持当前阅读方式。"
+            L10n.text("这个项目暂不支持当前阅读方式。")
         case .bookmarkMissing:
-            "来源缺少本地访问凭据，请重新选择来源。"
+            L10n.text("来源缺少本地访问凭据，请重新选择来源。")
         case .bookmarkStale:
-            "来源的本地访问凭据已失效，请重新选择来源。"
+            L10n.text("来源的本地访问凭据已失效，请重新选择来源。")
         case .bookmarkInvalid:
-            "无法恢复来源的位置，请重新选择来源。"
+            L10n.text("无法恢复来源的位置，请重新选择来源。")
         case .manifestNotFound:
-            "找不到这个图片文件夹的页面索引。"
+            L10n.text("找不到这个图片文件夹的页面索引。")
         case .emptyManifest:
-            "页面索引中没有可读取的图片。"
+            L10n.text("页面索引中没有可读取的图片。")
         case .manifestOwnershipMismatch:
-            "页面索引与当前图片文件夹不匹配。"
+            L10n.text("页面索引与当前图片文件夹不匹配。")
         case .invalidManifest:
-            "页面索引已损坏，请重新导入图片文件夹。"
+            L10n.text("页面索引已损坏，请重新导入图片文件夹。")
         }
     }
 }

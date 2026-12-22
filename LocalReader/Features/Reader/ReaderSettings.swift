@@ -10,11 +10,11 @@ enum ReaderPageMode: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .automatic:
-            "自动"
+            L10n.text("自动")
         case .single:
-            "单页"
+            L10n.text("单页")
         case .double:
-            "双页"
+            L10n.text("双页")
         }
     }
 
@@ -40,11 +40,11 @@ enum ReaderScrollDirection: String, CaseIterable, Identifiable, Sendable {
     var title: String {
         switch self {
         case .automatic:
-            "自动"
+            L10n.text("自动")
         case .horizontal:
-            "横向"
+            L10n.text("横向")
         case .vertical:
-            "纵向"
+            L10n.text("纵向")
         }
     }
 

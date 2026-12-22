@@ -10,13 +10,13 @@ enum ArchivePageLoadingError: LocalizedError, Equatable, Sendable {
     var errorDescription: String? {
         switch self {
         case .invalidTargetSize:
-            "无法确定页面的显示尺寸。"
+            L10n.text("无法确定页面的显示尺寸。")
         case .invalidEntryPath:
-            "页面索引包含不安全的压缩包路径。"
+            L10n.text("页面索引包含不安全的压缩包路径。")
         case .unreadableEntry:
-            "无法读取压缩包中的页面。"
+            L10n.text("无法读取压缩包中的页面。")
         case .invalidImage:
-            "这张图片已损坏或不是受支持的图片格式。"
+            L10n.text("这张图片已损坏或不是受支持的图片格式。")
         }
     }
 }

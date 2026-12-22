@@ -81,7 +81,7 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
                 failures: [
                     ManagedLibrarySyncFailure(
                         relativePath: "",
-                        message: "无法扫描本地阅读目录。"
+                        message: L10n.text("无法扫描本地阅读目录。")
                     )
                 ]
             )
@@ -104,7 +104,7 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
                 failures: [
                     ManagedLibrarySyncFailure(
                         relativePath: "",
-                        message: "无法读取书架记录。"
+                        message: L10n.text("无法读取书架记录。")
                     )
                 ]
             )
@@ -247,7 +247,7 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
         {
             return message
         }
-        return "无法处理这个项目。"
+        return L10n.text("无法处理这个项目。")
     }
 }
 
@@ -258,9 +258,9 @@ private enum ManagedLibrarySyncError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .missingShelfItem:
-            "书架记录不完整，无法更新这个项目。"
+            L10n.text("书架记录不完整，无法更新这个项目。")
         case .sourceKindChanged:
-            "项目类型已经改变，请先从书架移除旧记录。"
+            L10n.text("项目类型已经改变，请先从书架移除旧记录。")
         }
     }
 }

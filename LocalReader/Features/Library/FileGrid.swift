@@ -27,7 +27,7 @@ struct FileGrid: View {
         folders: [ShelfFolder],
         managedPathsByItemID: [UUID: String] = [:],
         coverLoader: any ShelfCoverLoading,
-        title: String = "全部文件",
+        title: String = L10n.text("全部文件"),
         searchText: String = "",
         onReset: @escaping () -> Void = {},
         isSelectionMode: Binding<Bool> = .constant(false),
@@ -67,11 +67,11 @@ struct FileGrid: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text(searchText.isEmpty ? title : "搜索结果")
+                Text(searchText.isEmpty ? title : L10n.text("搜索结果"))
                     .font(.title3.bold())
-                    .lineLimit(1)
+                    .lineLimit(1).minimumScaleFactor(0.75)
                     .truncationMode(.middle)
-                Text("\(items.count) 本")
+                Text(L10n.text("%@ 本", String(items.count)))
                     .accessibilityIdentifier("shelf-count")
                     .font(.subheadline.monospacedDigit())
                     .opacity(0.74)
@@ -80,15 +80,16 @@ struct FileGrid: View {
                     Menu {
                         Picker("排序方式", selection: $sort) {
                             ForEach(ShelfSort.allCases) { option in
-                                Text(option.rawValue).tag(option)
+                                Text(option.displayTitle).tag(option)
                             }
                         }
                     } label: {
-                        Label(sort.rawValue, systemImage: "arrow.up.arrow.down")
+                        Label(sort.displayTitle, systemImage: "arrow.up.arrow.down")
                             .font(.subheadline)
+                            .lineLimit(1).minimumScaleFactor(0.75)
                             .frame(minHeight: 44)
                     }
-                    .accessibilityLabel("排序方式，" + sort.rawValue)
+                    .accessibilityLabel(L10n.text("排序方式，%@", sort.displayTitle))
                     .accessibilityIdentifier("shelf-sort")
                 }
                 if !textSize.isAccessibilitySize && !items.isEmpty {
@@ -100,7 +101,7 @@ struct FileGrid: View {
                             .contentShape(Rectangle())
                     }
                     .accessibilityIdentifier("library-layout")
-                    .accessibilityLabel(listLayout ? "切换到封面" : "切换到列表")
+                    .accessibilityLabel(listLayout ? L10n.text("切换到封面") : L10n.text("切换到列表"))
                 }
             }
             if items.isEmpty {
@@ -188,8 +189,8 @@ struct FileGrid: View {
             .accessibilityIdentifier("shelf-item-\(item.id.uuidString)")
             .accessibilityLabel(item.displayName)
             .accessibilityValue(isSelectionMode
-                ? (selectedItemIDs.contains(item.id) ? "已选择" : "未选择")
-                : (item.status == .unavailable ? "需要重新定位" : metadata(item)))
+                ? (selectedItemIDs.contains(item.id) ? L10n.text("已选择") : L10n.text("未选择"))
+                : (item.status == .unavailable ? L10n.text("需要重新定位") : metadata(item)))
             .modifier(FileActions(
                 item: item, folders: folders, managedRelativePath: managedPathsByItemID[item.id],
                 onRelocate: { onRelocate(item) }, onEdit: { onEdit(item) }, onRename: { onRename(item) },
@@ -211,11 +212,11 @@ struct FileGrid: View {
     private func metadata(_ item: ShelfItem) -> String {
         let format = ShelfCoverPlaceholder.presentation(sourceKind: item.sourceKind, format: item.format).formatLabel
         if let progress = item.readingProgress {
-            if progress.isFinished { return "已读完　\(progress.pageCount) 页" }
-            return "\(format)  \(progress.pageIndex + 1)/\(progress.pageCount) 页"
+            if progress.isFinished { return L10n.text("已读完　%@ 页", String(progress.pageCount)) }
+            return L10n.text("%@  %@/%@ 页", format, String(progress.pageIndex + 1), String(progress.pageCount))
         }
-        let prefix = item.sample == nil ? format : "样书 · " + format
-        if let total = item.totalPages { return "\(prefix)  \(total) 页" }
+        let prefix = item.sample == nil ? format : L10n.text("样书 · %@", format)
+        if let total = item.totalPages { return L10n.text("%@  %@ 页", prefix, String(total)) }
         return prefix
     }
 

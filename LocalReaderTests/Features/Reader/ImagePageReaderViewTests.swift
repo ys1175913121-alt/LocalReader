@@ -160,7 +160,7 @@ final class ImagePageReaderViewTests: XCTestCase {
     func testPageDescriptionUsesStableAccessibilityText() {
         XCTAssertEqual(
             ReadingProgress(pageIndex: 0, pageCount: 2)?.pageLabel,
-            "第 1 页，共 2 页"
+            L10n.text("第 %@ 页，共 %@ 页", "1", "2")
         )
         XCTAssertEqual(ReadingProgress(pageIndex: 99, pageCount: 2)?.pageIndex, 1)
         XCTAssertNil(ReadingProgress(pageIndex: 0, pageCount: 0))

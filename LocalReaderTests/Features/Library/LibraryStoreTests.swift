@@ -220,7 +220,7 @@ final class LibraryStoreTests: XCTestCase {
         let callCount = await syncer.callCount
         XCTAssertEqual(callCount, 1)
         XCTAssertEqual(store.items.count, 1)
-        XCTAssertEqual(store.syncSummary, "新增 1，更新 2，跳过 3，失败 1。")
+        XCTAssertEqual(store.syncSummary, L10n.text("新增 %@，更新 %@，跳过 %@，失败 %@。", "1", "2", "3", "1"))
         XCTAssertFalse(store.isSynchronizing)
     }
 

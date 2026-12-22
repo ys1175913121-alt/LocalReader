@@ -12,7 +12,7 @@ struct ReadingProgress: Equatable, Sendable {
 
     var fraction: Double { Double(pageIndex + 1) / Double(pageCount) }
     var isFinished: Bool { pageIndex == pageCount - 1 }
-    var pageLabel: String { "第 \(pageIndex + 1) 页，共 \(pageCount) 页" }
+    var pageLabel: String { L10n.text("第 %@ 页，共 %@ 页", String(pageIndex + 1), String(pageCount)) }
 }
 
 enum ShelfItemStatus: String, Codable, Sendable {

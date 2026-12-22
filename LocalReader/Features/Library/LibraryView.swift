@@ -112,7 +112,7 @@ struct LibraryView: View {
                 selectScope(.all)
             }
             if !failures.isEmpty {
-                store.lastError = "有 \(failures.count) 个文件未导入。\n" + failures.prefix(3).joined(separator: "\n")
+                store.lastError = L10n.text("有 %@ 个文件未导入。", String(failures.count)) + "\n" + failures.prefix(3).joined(separator: "\n")
             }
         }
     }
@@ -167,7 +167,7 @@ struct LibraryView: View {
             )
         }
         .confirmationDialog(
-            "导入文件夹",
+            L10n.text("导入文件夹"),
             isPresented: $showFolderPickerGuidance,
             titleVisibility: .visible
         ) {
@@ -232,7 +232,7 @@ struct LibraryView: View {
             Button("取消", role: .cancel) {}
         }
         .confirmationDialog(
-            "从书架移除？",
+            L10n.text("从书架移除？"),
             isPresented: Binding(
                 get: { pendingRemoval != nil },
                 set: { if !$0 { pendingRemoval = nil } }
@@ -301,11 +301,11 @@ struct LibraryView: View {
                     LabeledContent("文件名", value: file.originalFileName)
                     LabeledContent("格式", value: file.format.rawValue.uppercased())
                     LabeledContent(
-                        "位置",
+                        L10n.text("位置"),
                         value: file.url.deletingLastPathComponent().lastPathComponent
                     )
                 }
-                .navigationTitle("文件")
+                .navigationTitle(L10n.text("文件"))
             }
         }
         .sheet(isPresented: $showIgnoredItems) {
@@ -331,10 +331,11 @@ struct LibraryView: View {
                         assetStore: themeAssetStore
                     )
                 }
+                .environment(\.locale, L10n.locale)
             }
         }
         .confirmationDialog(
-            "移动到文件夹",
+            L10n.text("移动到文件夹"),
             isPresented: $showBatchMovePicker,
             titleVisibility: .visible
         ) {
@@ -348,10 +349,10 @@ struct LibraryView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("将所选 \(selectedItemIDs.count) 项移动到指定文件夹。")
+            Text(L10n.text("将所选 %@ 项移动到指定文件夹。", String(selectedItemIDs.count)))
         }
         .confirmationDialog(
-            "从书架移除 \(selectedItemIDs.count) 项？",
+            L10n.text("从书架移除 %@ 项？", String(selectedItemIDs.count)),
             isPresented: $showBatchRemovalConfirmation,
             titleVisibility: .visible
         ) {
@@ -383,7 +384,7 @@ struct LibraryView: View {
                         .ignoresSafeArea()
                     VStack(spacing: 12) {
                         ProgressView()
-                        Text(isPreparingReader ? "正在打开阅读器" : "正在按目录整理书籍")
+                        Text(isPreparingReader ? L10n.text("正在打开阅读器") : L10n.text("正在按目录整理书籍"))
                             .font(.headline)
                         Button("取消", role: .cancel) {
                             if isPreparingReader {
@@ -426,7 +427,7 @@ struct LibraryView: View {
                             Divider()
                         }
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("已选择 \(selectedItemIDs.count) 项")
+                            Text(L10n.text("已选择 %@ 项", String(selectedItemIDs.count)))
                                 .font(.footnote)
                                 .lineLimit(1)
                             HStack(spacing: 12) {
@@ -490,7 +491,7 @@ struct LibraryView: View {
             readerPreparationTask?.cancel()
         }
         .alert(
-            "操作失败",
+            L10n.text("操作失败"),
             isPresented: Binding(
                 get: { store.lastError != nil },
                 set: { if !$0 { store.lastError = nil } }
@@ -599,7 +600,7 @@ struct LibraryView: View {
                 shelf.foregroundStyle(libraryPage.isEnabled && !isWelcome
                     ? Color(hex: libraryPage.foregroundColorHex) : WelcomePaper.ink)
             }
-            .navigationTitle(isWelcome ? "书架" : selectedLocationTitle)
+            .navigationTitle(isWelcome ? L10n.text("书架") : selectedLocationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { libraryToolbar }
         }
@@ -698,7 +699,7 @@ struct LibraryView: View {
                             Image(systemName: "folder.fill").font(.title2).foregroundStyle(libraryTint)
                             Text(folder.name).lineLimit(2).multilineTextAlignment(.leading)
                             Spacer(minLength: 4)
-                            Text("\(folder.count) 本").foregroundStyle(.secondary).font(.caption)
+                            Text(L10n.text("%@ 本", String(folder.count))).foregroundStyle(.secondary).font(.caption)
                             Image(systemName: "chevron.right").font(.caption)
                         }
                         .padding(.horizontal, 15).frame(minHeight: 62)
@@ -744,7 +745,7 @@ struct LibraryView: View {
                     if isRecent { selectScope(.all) }
                     store.filter = option
                 } label: {
-                    Text(option.rawValue)
+                    Text(option.displayTitle)
                         .font(.subheadline.bold())
                         .foregroundStyle(active ? libraryTint : Color.primary.opacity(0.65))
                         .frame(minHeight: 44).padding(.horizontal, 10)
@@ -778,7 +779,7 @@ struct LibraryView: View {
                     .accessibilityIdentifier("finish-library-selection")
             }
         } else {
-            if isWelcome {
+            if isWelcome || widthClass == .compact {
                 ToolbarItem(placement: .principal) {
                     Color.clear.frame(width: 1, height: 1).accessibilityHidden(true)
                 }
@@ -786,9 +787,14 @@ struct LibraryView: View {
             if hasBooks {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: returnHome) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "chevron.up")
-                            Text("书桌")
+                        let title = L10n.text("书桌")
+                        if widthClass == .compact && title.count > 6 {
+                            Label(title, systemImage: "chevron.up").labelStyle(.iconOnly)
+                        } else {
+                            HStack(spacing: 4) {
+                                Image(systemName: "chevron.up")
+                                Text(title)
+                            }
                         }
                     }.accessibilityIdentifier("return-home")
                 }
@@ -832,7 +838,7 @@ struct LibraryView: View {
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 if !store.items.isEmpty {
-                    Button("选择") { isSelectionMode = true }
+                    Button("选择", systemImage: "checkmark.circle") { isSelectionMode = true }
                         .accessibilityIdentifier("select-library-items")
                 }
                 if themeStore != nil {
@@ -922,15 +928,15 @@ struct LibraryView: View {
         }
         switch store.selectedScope {
         case .all:
-            return "全部文件"
+            return L10n.text("全部文件")
         case .uncategorized:
-            return "未分类"
+            return L10n.text("未分类")
         case .recent:
-            return "最近阅读"
+            return L10n.text("最近阅读")
         case .unavailable:
-            return "失联文件"
+            return L10n.text("失联文件")
         case .folder(let id):
-            return store.folders.first(where: { $0.id == id })?.name ?? "书架文件夹"
+            return store.folders.first(where: { $0.id == id })?.name ?? L10n.text("书架文件夹")
         }
     }
 
@@ -982,7 +988,7 @@ struct LibraryView: View {
                     store.selectedManagedPath = url.lastPathComponent
                 }
                 if !result.failures.isEmpty {
-                    store.lastError = "有 \(result.failures.count) 本未导入。\n" + result.failures.prefix(3).joined(separator: "\n")
+                    store.lastError = L10n.text("有 %@ 本未导入。", String(result.failures.count)) + "\n" + result.failures.prefix(3).joined(separator: "\n")
                 }
             } catch is CancellationError {
             } catch {

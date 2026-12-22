@@ -14,23 +14,23 @@ enum ManagedLibraryMutationError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .invalidManagedRoot:
-            "本地阅读目录不可用。"
+            L10n.text("本地阅读目录不可用。")
         case .missingManagedSource:
-            "这个项目不是本地阅读目录中的文件。"
+            L10n.text("这个项目不是本地阅读目录中的文件。")
         case .invalidName:
-            "请输入有效的文件名。"
+            L10n.text("请输入有效的文件名。")
         case .unsupportedExtensionChange:
-            "不能通过重命名更改文件格式。"
+            L10n.text("不能通过重命名更改文件格式。")
         case .invalidDestination:
-            "目标文件夹无效。"
+            L10n.text("目标文件夹无效。")
         case .sourceOutsideManagedRoot:
-            "文件不在本地阅读目录中。"
+            L10n.text("文件不在本地阅读目录中。")
         case .sourceIsNotRegularFile:
-            "当前只支持移动或重命名文件。"
+            L10n.text("当前只支持移动或重命名文件。")
         case .destinationExists:
-            "目标位置已经存在同名文件。"
+            L10n.text("目标位置已经存在同名文件。")
         case .rollbackFailed:
-            "保存失败，且无法恢复文件原位置。请重新扫描本地阅读文件夹。"
+            L10n.text("保存失败，且无法恢复文件原位置。请重新扫描本地阅读文件夹。")
         }
     }
 }

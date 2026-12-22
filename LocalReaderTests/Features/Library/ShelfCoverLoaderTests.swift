@@ -523,6 +523,6 @@ extension ShelfCoverLoaderTests {
         XCTAssertEqual(book.totalPages, 2)
         XCTAssertEqual(book.characterCount, 10)
         XCTAssertNil(book.readingProgress)
-        XCTAssertEqual(items.first { $0.displayName == "扫描件" }?.countSummary, "无可提取文字")
+        XCTAssertEqual(items.first { $0.displayName == "扫描件" }?.countSummary, L10n.text("无可提取文字"))
     }
 }
