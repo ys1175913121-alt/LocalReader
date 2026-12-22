@@ -1,0 +1,115 @@
+# <img src="LocalReader/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="48" align="center" alt=""> 本地阅读 · LocalReader
+
+在 iPhone、iPad 和 Mac 上离线读漫画、PDF 和电子书。保留原有的文件夹分类，点一下红签就能回到上次读到的那一页。
+
+[Mac 键鼠操作](#mac) · [iPad 双页阅读](#ipad)
+
+| 左右拨动换书 | 按类型找书 | 点红签续读 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/desk.gif" width="280" alt="左右拨动书桌上的封面，展开全部文件，再上滑回到书桌"> | <img src="docs/screenshots/allbooks.jpg" width="280" alt="全部文件中的六本样书，可按漫画、PDF 和电子书筛选"> | <img src="docs/screenshots/resume.jpg" width="280" alt="夜航线封面上的红签记录了上次读到的第 2 页"> |
+
+<details>
+<summary>展开查看 iPhone 书桌、PDF 和漫画单页截图</summary>
+
+| 书桌 | PDF 阅读 | 漫画阅读 |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/home.jpg" width="280" alt="书桌上的月球旅店"> | <img src="docs/screenshots/reading.jpg" width="280" alt="月球旅店的正文和翻页控件"> | <img src="docs/screenshots/manga.jpg" width="280" alt="夜航线的单页画面和阅读进度"> |
+
+</details>
+
+## Mac
+
+**键盘翻页**　全屏阅读时，按 <kbd>→</kbd> 向后翻，按 <kbd>←</kbd> 返回。鼠标移到顶部就能调出工具栏，移开后自动隐藏。
+
+![Mac 全屏阅读《夜航线》，用左右方向键切换双页，鼠标移到顶部显示工具栏](docs/screenshots/mac-reader.gif)
+
+**用鼠标找书**　点击书名下方的箭头换书，或打开「全部文件」筛选漫画。点击左上角的「书桌」就能回来。
+
+![Mac 上切换封面、打开全部文件、筛选漫画并返回书桌](docs/screenshots/mac-library.gif)
+
+[查看 Mac 书架高清截图](docs/screenshots/mac-library.jpg)
+
+## iPad
+
+**横屏双页**　轻点画面中央隐藏工具栏，左右两页并排看。
+
+![内置漫画《夜航线》的双页画面](docs/screenshots/spread.jpg)
+
+Mac 画面在本机录制，iPhone 和 iPad 画面来自模拟器。演示仅使用内置样书。
+
+## 从书桌开始
+
+首次启动会显示《月球旅店》等五本短篇 PDF 和一本 CBZ 漫画《夜航线》。样书可以移除，也能从「添加 → 恢复内置样书」找回来。
+
+- **续读**　左右切换书桌上的封面，点封面或书签继续阅读。点下箭头进入「全部文件」，也可以直接进入「最近阅读」。
+- **导入**　用右上角的加号选择本地文件或文件夹。每层目录的直属图片按文件名自然排序成册，子目录独立保留。PDF、电子书和漫画压缩包各自作为一本书。
+- **找书**　按书名、原文件名和目录搜索，按导入时间、最近阅读、书名或进度排序。长按封面可编辑显示名称和封面。
+- **阅读**　点击两侧翻页，点击中央切换控件。支持拖动进度、输入页码、自动翻页和方向键。Mac 全屏阅读时，将鼠标移到顶部显示工具栏。
+
+例如，导入下面的「漫画」目录后，书架里会出现两话漫画和一本 PDF，仍能逐层浏览原目录。
+
+```text
+漫画/
+├── 作品 A/
+│   ├── 第 1 话/    (001.jpg, 002.jpg, …)
+│   └── 第 2 话/    (001.jpg, 002.jpg, …)
+└── 作品 B/
+    └── 第一卷.pdf
+```
+
+| 内容 | 支持情况 |
+| --- | --- |
+| 图片目录、单张图片、ZIP / CBZ、RAR / CBR、7Z / CB7、TAR / CBT 图片漫画 | 图片缩放、单页或双页、有效图片页数。双页模式按整组翻页 |
+| PDF | PDFKit 单页阅读、总页数、文本层字数估算。扫描件不做 OCR |
+| TXT / Markdown / 文字 EPUB | 文字重排、字号调整、字数统计、章节和续读 |
+| 纯图片 EPUB、Office、DRM 保护的内容 | 暂无内置阅读支持 |
+
+## 漫画压缩包与文字书
+
+- **单册漫画**　选择 ZIP / CBZ、RAR / CBR、7Z / CB7、TAR / CBT 或以 gzip、bzip2、xz 压缩的 TAR。选「加入书架」后按自然顺序排列包内图片，多个目录可以通过阅读页的章节菜单切换。
+- **漫画合集**　点加号选择一个或多个图片压缩包，选「按压缩包内文件夹分册」。每个有直属图片的目录各自成册，保留层级、独立封面和进度。不修改源文件。导入外部文件夹时，其中的每个压缩包默认作为一本书。
+- **范围**　仅支持单卷、未加密的图片压缩包。不会递归打开包内的压缩包、PDF 或电子书。固实压缩包第一次跳到靠后页面可能较慢。单包最多 10 万项，单项最多 512 MiB，声明展开总大小最多 50 GiB。
+- **文字书**　支持 TXT、Markdown 和未加密的文字 EPUB。TXT 支持 UTF-8、带 BOM 的 UTF-16 及 GB18030 回退。Markdown 提取标题和正文，EPUB 按书脊顺序读取 UTF-8 XHTML 正文。支持字号、章节跳转、滑动和方向键翻页。重新排版后页数可能改变。
+- **排版边界**　正文及目录文件合计上限为 24 MiB。仅展示文字，不保留复杂样式、插图、交互内容或固定版式，不支持纯图片 EPUB、DRM 或分卷。
+
+## 构建
+
+在装有完整 Xcode 的 Mac 上打开 `LocalReader.xcodeproj`，选择 `LocalReader` scheme。首次构建需要下载 Swift Package 依赖。工程包含共享 scheme 和版本锁定文件。
+
+- **iPhone / iPad**　选择 iOS 17 或更新版本的模拟器运行。
+- **Mac**　选择 My Mac (Mac Catalyst) 运行。使用命令行时，可按下方命令在本机签名构建。
+- **真机**　在 Xcode 里为 App 选择自己的开发团队与唯一的 Bundle Identifier。工程中的标识为示例值。也可以在已忽略的 `Config/Signing.local.xcconfig` 里填写本机的 `DEVELOPMENT_TEAM`。请勿提交个人签名配置。
+
+```bash
+xcodebuild -project LocalReader.xcodeproj -scheme LocalReader \
+  -configuration Release -destination 'generic/platform=macOS,variant=Mac Catalyst' \
+  CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=- DEVELOPMENT_TEAM= build
+```
+
+项目以 `project.yml` 为工程配置源。新增源文件或调整工程结构后，在仓库根目录运行 `xcodegen generate`，并将生成的工程一同更新。仅打开已有工程无需安装 XcodeGen。
+
+## 测试
+
+下例使用 Xcode 26.6 与 iOS 26.5 模拟器。用 `xcrun simctl list devices available` 查看本机可用机型。UI 测试会重建测试 App 的本地书架，请在独立的测试模拟器上运行。
+
+```bash
+xcodebuild -project LocalReader.xcodeproj -scheme LocalReader \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+  -parallel-testing-enabled NO -only-testing:LocalReaderTests test
+
+xcodebuild -project LocalReader.xcodeproj -scheme LocalReader \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro,OS=latest' \
+  -testLanguage zh-Hans -testRegion CN -parallel-testing-enabled NO \
+  -only-testing:LocalReaderUITests/LibraryFlowUITests/testHomeAndSamples test
+```
+
+## 数据与权限
+
+书架、阅读进度、封面、主题和文件访问书签保存在本机，设备间没有自动同步。通过系统选择器打开外部文件，压缩包页面按需解压并缓存。修改书架显示名或从书架移除条目不会改动原文件。对托管文件主动执行的重命名和移动操作会修改文件路径。
+
+## 依赖与示例资源
+
+- [GRDB.swift](https://github.com/groue/GRDB.swift) 用于本地 SQLite 存储，见 [许可文本](Notices/GRDB.swift-LICENSE.txt)。
+- 系统 libarchive 用于读取 RAR、7Z 和 TAR 系列压缩包，接口声明位于 `Config/ArchiveReader.h`。
+- [ZIPFoundation](https://github.com/weichsel/ZIPFoundation) 用于 ZIP / CBZ 读取，见 [许可文本](Notices/ZIPFoundation-LICENSE.txt)。
+- 图标、封面及漫画插图采用 AI 生成素材，短篇文字为本项目的阅读示例。第三方依赖的许可仅适用于对应依赖。此版本未为项目代码和示例资源指定开源许可证。
