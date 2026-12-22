@@ -19,8 +19,8 @@ struct LibraryView: View {
     @State private var showPicker = false
     @State private var showFolderPicker = false
     @State private var showFolderPickerGuidance = false
-    @State private var folderImportTask: Task<Void, Never>?
-    @State private var isImportingFolder = false
+    @State private var importTask: Task<Void, Never>?
+    @State private var importWarning: String?
     @State private var relocatingItem: ShelfItem?
     @State private var showRelocationPicker = false
     @State private var renamingItem: ShelfItem?
@@ -34,7 +34,7 @@ struct LibraryView: View {
     @AppStorage("library.sort") private var savedSort = ShelfSort.newest
     @State private var movingManagedItem: ShelfItem?
     @State private var showNewFolder = false
-    @State private var pendingURLs: [URL] = []
+    @State private var pendingSelection = ImportSelection()
     @State private var showOpenMode = false
     @State private var temporaryFile: OpenedFile?
     @State private var pendingRemoval: ShelfItem?
@@ -89,31 +89,13 @@ struct LibraryView: View {
         return WelcomePaper.ink
     }
 
-    private func addSelectedFiles(splitArchives: Bool) {
-        let urls = pendingURLs
-        perform {
-            var failures: [String] = []
-            for url in urls {
-                do {
-                    if splitArchives {
-                        try await importer.addArchiveFolders(url: url)
-                    } else {
-                        _ = try await importer.open(url: url, mode: .addToShelf)
-                    }
-                } catch is CancellationError {
-                    return
-                } catch {
-                    failures.append("\(url.lastPathComponent) · \(error.localizedDescription)")
-                }
-            }
-            try await store.load()
-            if failures.count < urls.count {
-                store.searchText = ""
-                selectScope(.all)
-            }
-            if !failures.isEmpty {
-                store.lastError = L10n.text("有 %@ 个文件未导入。", String(failures.count)) + "\n" + failures.prefix(3).joined(separator: "\n")
-            }
+    private func picked(_ urls: [URL], foldersOnly: Bool = false) {
+        let selection = ImportSelection(urls, foldersOnly: foldersOnly)
+        if !selection.files.isEmpty {
+            pendingSelection = selection
+            showOpenMode = true
+        } else if !selection.folders.isEmpty {
+            startImport(selection)
         }
     }
 
@@ -140,12 +122,11 @@ struct LibraryView: View {
         }
         .sheet(isPresented: $showPicker) {
             DocumentPicker(
-                contentTypes: [.item],
+                contentTypes: [.data, .folder],
                 allowsMultipleSelection: true,
                 onPick: { urls in
                     showPicker = false
-                    pendingURLs = urls
-                    showOpenMode = !urls.isEmpty
+                    picked(urls)
                 },
                 onCancel: {
                     showPicker = false
@@ -158,8 +139,7 @@ struct LibraryView: View {
                 allowsMultipleSelection: false,
                 onPick: { urls in
                     showFolderPicker = false
-                    guard let url = urls.first else { return }
-                    startDirectoryImport(url: url)
+                    picked(urls, foldersOnly: true)
                 },
                 onCancel: {
                     showFolderPicker = false
@@ -167,7 +147,7 @@ struct LibraryView: View {
             )
         }
         .confirmationDialog(
-            L10n.text("导入文件夹"),
+            L10n.text("导入文件夹（含子文件夹）"),
             isPresented: $showFolderPickerGuidance,
             titleVisibility: .visible
         ) {
@@ -180,7 +160,7 @@ struct LibraryView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("进入目标文件夹，点右上角“打开”。原目录层级会保留，每层的图片单独成册，PDF、电子书和漫画压缩包分别加入书架。")
+            Text("进入父文件夹，点一次右上角“打开”即可。所有子文件夹会自动导入，原目录保留。每个文件夹的图片单独成册，PDF、电子书和漫画压缩包各自成书。")
         }
         .sheet(isPresented: $showRelocationPicker) {
             DocumentPicker(
@@ -209,19 +189,19 @@ struct LibraryView: View {
             )
         }
         .confirmationDialog("如何打开所选文件？", isPresented: $showOpenMode) {
-            Button("加入书架") { addSelectedFiles(splitArchives: false) }
-            if !pendingURLs.isEmpty, pendingURLs.allSatisfy({
+            Button("加入书架") { startImport(pendingSelection) }
+            if pendingSelection.folders.isEmpty, !pendingSelection.files.isEmpty, pendingSelection.files.allSatisfy({
                 FormatSniffer.knownFormat(forExtension: $0.pathExtension)?.isComicArchive == true
             }) {
-                Button("按压缩包内文件夹分册") { addSelectedFiles(splitArchives: true) }
+                Button("按压缩包内文件夹分册") { startImport(pendingSelection, splitArchives: true) }
             }
-            if pendingURLs.count == 1 {
+            if pendingSelection.folders.isEmpty, pendingSelection.files.count == 1 {
                 Button("临时阅读，不加入书架") {
-                    guard let url = pendingURLs.first else { return }
+                    guard let url = pendingSelection.files.first else { return }
                     prepareReader { try await importer.temporarySession(url: url) }
                 }
                 Button("仅查看文件信息") {
-                    guard let url = pendingURLs.first else { return }
+                    guard let url = pendingSelection.files.first else { return }
                     perform {
                         temporaryFile = try await importer
                             .open(url: url, mode: .temporary)
@@ -378,7 +358,7 @@ struct LibraryView: View {
             .interactiveDismissDisabled()
         }
         .overlay {
-            if isImportingFolder || isPreparingReader {
+            if importTask != nil || isPreparingReader {
                 ZStack {
                     Color.black.opacity(0.12)
                         .ignoresSafeArea()
@@ -390,7 +370,7 @@ struct LibraryView: View {
                             if isPreparingReader {
                                 readerPreparationTask?.cancel()
                             } else {
-                                folderImportTask?.cancel()
+                                importTask?.cancel()
                             }
                         }
                     }
@@ -487,8 +467,19 @@ struct LibraryView: View {
             selectedItemIDs.removeAll()
         }
         .onDisappear {
-            folderImportTask?.cancel()
+            importTask?.cancel()
             readerPreparationTask?.cancel()
+        }
+        .alert(
+            L10n.text("部分内容未导入"),
+            isPresented: Binding(
+                get: { importWarning != nil },
+                set: { if !$0 { importWarning = nil } }
+            )
+        ) {
+            Button("好") { importWarning = nil }
+        } message: {
+            Text(importWarning ?? "")
         }
         .alert(
             L10n.text("操作失败"),
@@ -549,7 +540,7 @@ struct LibraryView: View {
                 Button { showSettings = true } label: { Image(systemName: "gearshape").frame(width: 44, height: 44) }
                     .accessibilityLabel("设置").accessibilityIdentifier("open-settings")
             }
-            addMenu.labelStyle(.iconOnly).frame(width: 44, height: 44)
+            addMenu(identifier: "desk-add-menu").labelStyle(.iconOnly).frame(width: 44, height: 44)
         }
     }
 
@@ -682,16 +673,28 @@ struct LibraryView: View {
     @ViewBuilder
     private func directoryLinks(_ listing: LibraryStore.DirectoryListing) -> some View {
         if let path = store.selectedManagedPath {
-            Button {
-                let parent = (path as NSString).deletingLastPathComponent
-                if parent.isEmpty { enterFiles(.all) } else { store.selectedManagedPath = parent }
-            } label: {
-                Label("上一级", systemImage: "chevron.left")
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }.accessibilityIdentifier("parent-folder")
+            HStack {
+                Button {
+                    let parent = (path as NSString).deletingLastPathComponent
+                    if parent.isEmpty { enterFiles(.all) } else { store.selectedManagedPath = parent }
+                } label: {
+                    Label("上一级", systemImage: "chevron.left").frame(minHeight: 44)
+                }.accessibilityIdentifier("parent-folder")
+                Spacer()
+                if !listing.folders.isEmpty {
+                    Button {
+                        store.includeSubfolders.toggle()
+                    } label: {
+                        if store.includeSubfolders {
+                            Label("按目录浏览", systemImage: "folder")
+                        } else {
+                            Label("查看全部书籍", systemImage: "square.grid.2x2")
+                        }
+                    }.frame(minHeight: 44).accessibilityIdentifier("toggle-subfolders")
+                }
+            }
         }
-        if !listing.folders.isEmpty {
+        if !store.includeSubfolders && !listing.folders.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 225), spacing: 12)], spacing: 10) {
                 ForEach(listing.folders) { folder in
                     Button { store.selectedManagedPath = folder.id } label: {
@@ -845,16 +848,16 @@ struct LibraryView: View {
                     Button("设置", systemImage: "gearshape") { showSettings = true }
                         .accessibilityIdentifier("open-settings")
                 }
-                addMenu
+                addMenu(identifier: "add-menu")
             }
         }
     }
 
-    private var addMenu: some View {
+    private func addMenu(identifier: String) -> some View {
         Menu("添加", systemImage: "plus") {
             Button("打开文件", systemImage: "doc.badge.plus") { showPicker = true }
                 .accessibilityIdentifier("menu-open-file")
-            Button("导入文件夹", systemImage: "folder", action: chooseFolder)
+            Button("导入文件夹（含子文件夹）", systemImage: "folder", action: chooseFolder)
                 .accessibilityIdentifier("menu-open-folder")
             Divider()
             if let sampleRepository, store.items.filter({ $0.sample != nil }).count < SampleBook.allCases.count {
@@ -873,7 +876,7 @@ struct LibraryView: View {
             .disabled(store.isSynchronizing)
             .accessibilityIdentifier("sync-managed-library")
         }
-        .accessibilityIdentifier("add-menu")
+        .accessibilityIdentifier(identifier)
     }
 
     private func chooseFolder() {
@@ -970,27 +973,57 @@ struct LibraryView: View {
         }
     }
 
-    private func startDirectoryImport(url: URL) {
-        folderImportTask?.cancel()
-        isImportingFolder = true
-        folderImportTask = Task { @MainActor in
-            defer {
-                isImportingFolder = false
-                folderImportTask = nil
+    private func startImport(_ selection: ImportSelection, splitArchives: Bool = false) {
+        guard importTask == nil else { return }
+        importTask = Task { @MainActor in
+            defer { importTask = nil }
+            var failures: [String] = []
+            var imported = false
+            var parent: String?
+            for url in selection.folders {
+                do {
+                    try Task.checkCancellation()
+                    let result = try await directoryImporter.importSelection(url: url, files: importer)
+                    failures.append(contentsOf: result.failures)
+                    guard !result.books.isEmpty else { continue }
+                    hasCompletedImageFolderSelection = true
+                    imported = true
+                    if selection.folders.count == 1, selection.files.isEmpty,
+                       result.books.contains(where: { $0.source.displayLocation.contains("/") }) {
+                        parent = url.lastPathComponent
+                    }
+                } catch is CancellationError {
+                    break
+                } catch {
+                    failures.append(url.lastPathComponent + " · " + error.localizedDescription)
+                }
+            }
+            for url in selection.files {
+                do {
+                    try Task.checkCancellation()
+                    if splitArchives {
+                        try await importer.addArchiveFolders(url: url)
+                    } else {
+                        _ = try await importer.open(url: url, mode: .addToShelf)
+                    }
+                    imported = true
+                } catch is CancellationError {
+                    break
+                } catch {
+                    failures.append(url.lastPathComponent + " · " + error.localizedDescription)
+                }
             }
             do {
-                let result = try await directoryImporter.importSelection(url: url, files: importer)
-                hasCompletedImageFolderSelection = FolderPickerGuidance
-                    .shouldPersistAcknowledgement(for: [url])
-                try await store.load()
-                enterFiles(.all)
-                if result.books.contains(where: { $0.source.displayLocation.contains("/") }) {
-                    store.selectedManagedPath = url.lastPathComponent
+                if imported {
+                    // A cancelled batch can still contain previously committed books.
+                    try await Task { try await store.load() }.value
+                    enterFiles(.all)
+                    if let parent { store.showImportedFolder(parent) }
                 }
-                if !result.failures.isEmpty {
-                    store.lastError = L10n.text("有 %@ 本未导入。", String(result.failures.count)) + "\n" + result.failures.prefix(3).joined(separator: "\n")
+                if !failures.isEmpty {
+                    let message = L10n.text("有 %@ 项未导入。", String(failures.count)) + "\n" + failures.prefix(3).joined(separator: "\n")
+                    if imported { importWarning = message } else { store.lastError = message }
                 }
-            } catch is CancellationError {
             } catch {
                 store.report(error)
             }

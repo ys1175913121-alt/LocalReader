@@ -64,8 +64,8 @@ struct EmptyShelfView: View {
                 .padding(.bottom, compact ? 26 : 35)
             importButton(title: L10n.text("打开文件"), symbol: "doc.badge.plus",
                          detail: L10n.text("PDF、EPUB、漫画压缩包"), primary: true, action: openFile)
-            importButton(title: L10n.text("导入文件夹"), symbol: "photo.on.rectangle",
-                         detail: L10n.text("保留目录，图片分册"), primary: false, action: openFolder)
+            importButton(title: L10n.text("导入文件夹（含子文件夹）"), symbol: "folder",
+                         detail: L10n.text("只选父文件夹，按目录分册"), primary: false, action: openFolder)
                 .padding(.top, 13)
             Button { showHelp = true } label: {
                 Label("如何把书传到这里？", systemImage: "questionmark.circle")
@@ -134,7 +134,7 @@ private struct ImportHelp: View {
 }
 
 // A local atlas of original cover illustrations. Nothing is added to the user's library.
-private struct WelcomeBooks: View {
+struct WelcomeBooks: View {
     private let covers = [5, 0, 3]
     private static let art: UIImage? = {
         guard let url = Bundle.main.url(forResource: "ShelfArt", withExtension: "jpg") else { return nil }
@@ -153,7 +153,7 @@ private struct WelcomeBooks: View {
                     ForEach(covers, id: \.self) { id in
                         let position = ((covers.firstIndex(of: id) ?? 0) - front + covers.count) % covers.count
                         let slide = position == 0 && !reduceMotion ? offset : 0
-                        volume(id, width: w * 0.54)
+                        Self.volume(id, width: w * 0.54)
                             .rotationEffect(.degrees([-9.0, 3, 14][position] + slide / 15))
                             .position(x: w * [0.396, 0.503, 0.612][position] + slide,
                                       y: h * [0.535, 0.49, 0.476][position])
@@ -187,7 +187,7 @@ private struct WelcomeBooks: View {
         }
     }
 
-    private func volume(_ id: Int, width w: CGFloat) -> some View {
+    static func volume(_ id: Int, width w: CGFloat) -> some View {
         let h = w * 1.5
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: w * 0.026)

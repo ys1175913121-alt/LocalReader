@@ -3,7 +3,6 @@ import UIKit
 
 struct ThemePreviewView: View {
     let page: ResolvedThemePage
-    var compact = false
     var showsSampleContent = true
 
     var body: some View {
@@ -15,11 +14,11 @@ struct ThemePreviewView: View {
             }
         }
         .clipShape(
-            RoundedRectangle(cornerRadius: showsSampleContent ? (compact ? 12 : 18) : 0)
+            RoundedRectangle(cornerRadius: showsSampleContent ? 18 : 0)
         )
         .overlay {
             if showsSampleContent {
-                RoundedRectangle(cornerRadius: compact ? 12 : 18)
+                RoundedRectangle(cornerRadius: 18)
                     .stroke(.white.opacity(0.16), lineWidth: 1)
             }
         }
@@ -83,40 +82,38 @@ struct ThemePreviewView: View {
     }
 
     private var previewContent: some View {
-        VStack(alignment: .leading, spacing: compact ? 8 : 12) {
-            HStack {
-                Circle()
-                    .fill(Color(hex: page.accentColorHex))
-                    .frame(width: compact ? 22 : 30, height: compact ? 22 : 30)
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Color(hex: page.foregroundColorHex).opacity(0.75))
-                    .frame(width: compact ? 86 : 124, height: compact ? 8 : 11)
-            }
-            RoundedRectangle(cornerRadius: 8)
-                .fill(Color(hex: page.foregroundColorHex).opacity(0.28))
-                .frame(height: compact ? 42 : 74)
-            HStack(spacing: compact ? 6 : 10) {
-                ForEach(0..<3, id: \.self) { _ in
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(Color(hex: page.accentColorHex).opacity(0.58))
-                        .frame(height: compact ? 28 : 48)
+        ThemeBookStrip()
+            .padding(12)
+            .background {
+                if page.usesMaterialCards {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(.regularMaterial)
+                        .opacity(page.cardOpacity)
+                } else {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(Color(hex: page.baseColorHex).opacity(page.cardOpacity))
                 }
             }
-        }
-        .padding(compact ? 14 : 24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundStyle(Color(hex: page.foregroundColorHex))
-        .background {
-            if page.usesMaterialCards {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(.regularMaterial)
-                    .opacity(page.cardOpacity)
-            } else {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(Color(hex: page.baseColorHex).opacity(page.cardOpacity))
+            .padding(18)
+    }
+}
+
+/// An illustration only. Its size is determined by the preview, never by the books.
+struct ThemeBookStrip: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let size = proxy.size
+            let width = min(size.width / 4.15, size.height / 2.05)
+            HStack(spacing: width * 0.22) {
+                ForEach([0, 5, 3], id: \.self) { cover in
+                    WelcomeBooks.volume(cover, width: width)
+                }
             }
+            .position(x: size.width / 2, y: size.height * 0.47)
         }
-        .padding(compact ? 10 : 18)
+        .clipped()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

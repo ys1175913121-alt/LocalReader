@@ -360,3 +360,71 @@ extension DirectoryImportServiceTests {
         XCTAssertEqual(onlyFiles.books.count, 2)
     }
 }
+
+extension DirectoryImportServiceTests {
+    @MainActor
+    func testSingleParentSelectionShowsAllNestedBooksWithoutOpeningEachFolder() async throws {
+        let root = try makeTemporaryDirectory().appendingPathComponent("合集", isDirectory: true)
+        let paths = ["系列10/第1话/1.png", "系列2/第1话/10.png", "系列2/第1话/2.png", "系列2/续篇/第3话/1.png"]
+        for path in paths { try writeTestPNG(to: root.appendingPathComponent(path)) }
+        try FileManager.default.copyItem(at: SampleBook.moon.url, to: root.appendingPathComponent("系列10/第2话.pdf"))
+        let repository = GRDBShelfRepository(database: try AppDatabase.inMemory())
+        let coder = SystemBookmarkCoder()
+        let scope = DirectoryScopeManagerSpy()
+        let service = DirectoryImportService(repository: repository, bookmarkCoder: coder,
+                                             securityScope: SecurityScope(manager: scope))
+        let files = FileImportService(repository: repository, bookmarkCoder: coder)
+        let selection = ImportSelection([root])
+        let result = try await service.importSelection(url: XCTUnwrap(selection.folders.first), files: files)
+        XCTAssertEqual(scope.events, [.start, .stop])
+        XCTAssertTrue(result.failures.isEmpty)
+        let store = LibraryStore(repository: repository)
+        try await store.load()
+        store.showImportedFolder(root.lastPathComponent)
+        let all = store.listing.books
+        XCTAssertEqual(all.count, 4)
+        XCTAssertEqual(all.map(\.id), result.books.map(\.item.id))
+        XCTAssertEqual(Set(all.map(\.id)).count, 4)
+        XCTAssertEqual(all.filter { $0.displayName == "第1话" }.map(\.totalPages), [2, 1])
+        let chapter = try XCTUnwrap(all.first { $0.totalPages == 2 && $0.sourceKind == .imageDirectory })
+        try await repository.recordReading(itemID: chapter.id, progress: XCTUnwrap(ReadingProgress(pageIndex: 1, pageCount: 2)), at: .now)
+        try await store.load()
+        XCTAssertEqual(store.listing.books.filter { $0.readingProgress != nil }.map(\.id), [chapter.id])
+        XCTAssertEqual(store.listing.folders.map(\.name), ["系列2", "系列10"])
+        XCTAssertEqual(store.listing.folders.map(\.count), [2, 2])
+        store.includeSubfolders = false
+        XCTAssertTrue(store.listing.books.isEmpty)
+        store.selectedManagedPath = "合集/系列2"
+        XCTAssertEqual(store.listing.books.map(\.displayName), ["第1话"])
+        store.includeSubfolders = true
+        XCTAssertEqual(store.listing.books.count, 2)
+        store.selectedManagedPath = nil
+        XCTAssertFalse(store.includeSubfolders)
+        XCTAssertEqual(store.listing.books.count, 4)
+        let reader = ReaderPreparationService(repository: repository, bookmarkCoder: coder)
+        for book in all {
+            let session = try await reader.prepare(itemID: book.id)
+            XCTAssertEqual(session.id, book.id)
+        }
+    }
+}
+
+extension DirectoryImportServiceTests {
+    func testOneBrokenChildDoesNotBlockSiblingBooks() async throws {
+        let root = try makeTemporaryDirectory().appendingPathComponent("父目录")
+        try writeTestPNG(to: root.appendingPathComponent("第一部/第1话/1.png"))
+        try writeTestPNG(to: root.appendingPathComponent("第二部/第1话/1.png"))
+        try Data("broken".utf8).write(to: root.appendingPathComponent("第一部/损坏.cbz"))
+        try Data("正文".utf8).write(to: root.appendingPathComponent("第二部/后记.txt"))
+        let repository = GRDBShelfRepository(database: try AppDatabase.inMemory())
+        let coder = SystemBookmarkCoder()
+        let service = DirectoryImportService(repository: repository, bookmarkCoder: coder)
+        let files = FileImportService(repository: repository, bookmarkCoder: coder)
+        let result = try await service.importSelection(url: root, files: files)
+        XCTAssertEqual(result.failures.count, 1)
+        XCTAssertTrue(result.failures.first?.contains("第一部/损坏.cbz") == true)
+        let saved = try await repository.items()
+        XCTAssertEqual(Set(saved.compactMap(\.directoryPath)),
+                       ["父目录/第一部/第1话", "父目录/第二部/第1话", "父目录/第二部/后记.txt"])
+    }
+}

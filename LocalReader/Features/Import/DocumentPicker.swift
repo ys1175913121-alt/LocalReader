@@ -3,12 +3,32 @@ import UniformTypeIdentifiers
 import UIKit
 
 enum FolderPickerGuidance {
-    static func shouldPresent(hasCompletedSelection _: Bool) -> Bool {
-        !ProcessInfo.processInfo.isMacCatalystApp
+    static func shouldPresent(hasCompletedSelection: Bool) -> Bool {
+        !hasCompletedSelection && !ProcessInfo.processInfo.isMacCatalystApp
     }
+}
 
-    static func shouldPersistAcknowledgement(for urls: [URL]) -> Bool {
-        !urls.isEmpty
+// Keep the original URLs (including the picker grants). A parent already
+// covers every selected descendant, even when the child was selected first.
+struct ImportSelection {
+    let folders: [URL]
+    let files: [URL]
+
+    init(_ urls: [URL] = [], foldersOnly: Bool = false) {
+        let folders = urls.filter { url in
+            foldersOnly || url.hasDirectoryPath || SecurityScope.system.withAccess(to: url) {
+                (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+            }
+        }
+        let paths = Set(folders.map { $0.standardizedFileURL.path })
+        var seen = Set<String>()
+        let roots = urls.filter { url in
+            let path = url.standardizedFileURL.path
+            guard seen.insert(path).inserted else { return false }
+            return !paths.contains { path.hasPrefix($0 + "/") }
+        }
+        self.folders = roots.filter { paths.contains($0.standardizedFileURL.path) }
+        files = roots.filter { !paths.contains($0.standardizedFileURL.path) }
     }
 }
 
@@ -27,7 +47,7 @@ struct DocumentPicker: UIViewControllerRepresentable {
             forOpeningContentTypes: contentTypes,
             asCopy: false
         )
-        if !ProcessInfo.processInfo.isMacCatalystApp, contentTypes.contains(.folder),
+        if !ProcessInfo.processInfo.isMacCatalystApp, contentTypes == [.folder],
            let documentsURL = FileManager.default.urls(
                for: .documentDirectory,
                in: .userDomainMask

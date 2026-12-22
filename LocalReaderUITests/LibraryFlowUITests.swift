@@ -178,7 +178,7 @@ final class LibraryFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["新建书架文件夹"].exists)
     }
 
-    func testExternalFolderGuidanceStillAppearsAfterPreviousSelection() {
+    func testExternalFolderSkipsGuidanceAfterPreviousSelection() {
         let app = XCUIApplication()
         app.launchArguments = [
             "-ui-testing",
@@ -191,7 +191,8 @@ final class LibraryFlowUITests: XCTestCase {
         app.buttons["add-menu"].tap()
         app.buttons["menu-open-folder"].tap()
 
-        XCTAssertTrue(app.buttons["打开“文件”"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["打开“文件”"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["打开"].waitForExistence(timeout: 5))
     }
 
     func testLibraryOffersBatchSelectionMode() {
@@ -220,15 +221,15 @@ final class LibraryFlowUITests: XCTestCase {
         }
 
         let app = XCUIApplication()
-        app.launchArguments = ["-ui-testing"]
+        app.launchArguments = ["-ui-testing", "-reset-library", "-hasCompletedImageFolderSelectionV2", "NO"]
         app.launch()
 
         XCTAssertTrue(app.buttons["library-location-menu"].waitForExistence(timeout: 5))
         app.buttons["add-menu"].tap()
         app.buttons["menu-open-folder"].tap()
-        if app.buttons["打开“文件”"].waitForExistence(timeout: 3) {
-            app.buttons["打开“文件”"].tap()
-        }
+        let open = app.buttons["打开“文件”"]
+        XCTAssertTrue(open.waitForExistence(timeout: 3))
+        open.tap()
 
         XCTAssertTrue(
             app.buttons["打开"].waitForExistence(timeout: 5),
@@ -717,6 +718,14 @@ extension LibraryFlowUITests {
         photo.name = "folders"
         photo.lifetime = .keepAlways
         add(photo)
+        let toggle = app.buttons["toggle-subfolders"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        toggle.tap()
+        XCTAssertTrue(total.waitForExistence(timeout: 4))
+        XCTAssertTrue(total.label.contains("417"))
+        XCTAssertFalse(second.exists)
+        toggle.tap()
+        XCTAssertTrue(second.waitForExistence(timeout: 4))
         second.tap()
         let books = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-item-'"))
         XCTAssertTrue(books["第1话"].waitForExistence(timeout: 4))

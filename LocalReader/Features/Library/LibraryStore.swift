@@ -97,7 +97,16 @@ final class LibraryStore {
     private var synchronizationPending = false
     @ObservationIgnored private var pendingWrite: Task<Void, Never>?
     var selectedScope: LibraryScope = .all
-    var selectedManagedPath: String?
+    var selectedManagedPath: String? {
+        didSet { if oldValue != selectedManagedPath { includeSubfolders = false } }
+    }
+    var includeSubfolders = false
+
+    func showImportedFolder(_ path: String) {
+        selectedManagedPath = path
+        includeSubfolders = true
+        directorySort = .source
+    }
     var searchText = ""
     var sort: ShelfSort = .newest
     var directorySort = ShelfSort.source
@@ -215,7 +224,7 @@ final class LibraryStore {
         let comparator = NaturalPathSort()
         let folders = counts.map { DirectoryListing.Folder(id: prefix + $0.key, name: $0.key, count: $0.value) }
             .sorted { comparator.compare($0.name, $1.name) == .orderedAscending }
-        return DirectoryListing(folders: folders, books: direct)
+        return DirectoryListing(folders: folders, books: includeSubfolders ? matches : direct)
     }
 
     var visibleItems: [ShelfItem] {

@@ -81,8 +81,8 @@
 "从本机或 iCloud 导入，自动保存阅读进度。" = "Importez depuis cet appareil ou iCloud. Votre progression est enregistrée automatiquement.";
 "打开文件" = "Ouvrir un fichier";
 "PDF、EPUB、漫画压缩包" = "PDF, EPUB, archives de BD";
-"导入文件夹" = "Importer un dossier";
-"保留目录，图片分册" = "Conserver les dossiers et regrouper les images";
+"导入文件夹（含子文件夹）" = "Importer le dossier et ses sous-dossiers";
+"只选父文件夹，按目录分册" = "Sélectionnez le dossier parent une seule fois";
 "如何把书传到这里？" = "Comment ajouter des livres ?";
 "从“文件”选择" = "Depuis Fichiers";
 "点“打开文件”，选择本机或 iCloud 云盘中的 PDF、电子书或漫画压缩包，再点“加入书架”。" = "Touchez Ouvrir un fichier, choisissez un PDF, un livre numérique ou une BD sur votre appareil ou iCloud Drive, puis touchez Ajouter à la bibliothèque.";
@@ -157,7 +157,7 @@
 "有 %@ 个文件未导入。" = "Fichiers non importés : %@";
 "正在整理书架" = "Organisation des livres";
 "打开“文件”" = "Ouvrir Fichiers";
-"进入目标文件夹，点右上角“打开”。原目录层级会保留，每层的图片单独成册，PDF、电子书和漫画压缩包分别加入书架。" = "Dans le dossier voulu, touchez Ouvrir en haut à droite. La structure est conservée. Les images sont regroupées par dossier. Les PDF, livres et archives de BD sont ajoutés séparément.";
+"进入父文件夹，点一次右上角“打开”即可。所有子文件夹会自动导入，原目录保留。每个文件夹的图片单独成册，PDF、电子书和漫画压缩包各自成书。" = "Accédez au dossier parent et touchez Ouvrir une fois. Tous les sous-dossiers sont importés en conservant leur arborescence. Les images de chaque dossier forment un livre. Les PDF, livres numériques et archives de BD sont ajoutés séparément.";
 "如何打开所选文件？" = "Comment ouvrir ces fichiers ?";
 "加入书架" = "Ajouter à la bibliothèque";
 "按压缩包内文件夹分册" = "Séparer par dossier dans l’archive";
@@ -312,3 +312,7 @@
 "新建" = "Nouveau";
 "主题操作失败" = "Échec de la modification du thème";
 "内置" = "Intégré";
+"按目录浏览" = "Par dossiers";
+"查看全部书籍" = "Tous les livres";
+"部分内容未导入" = "Certains éléments ont été ignorés";
+"有 %@ 项未导入。" = "Éléments non importés : %@.";

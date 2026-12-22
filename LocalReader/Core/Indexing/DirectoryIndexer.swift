@@ -37,7 +37,8 @@ struct DirectoryIndexer: DirectoryIndexing {
         return try index(rootURL: rootURL, shelfItemID: shelfItemID, sourceID: sourceID, documents: &documents)
     }
 
-    func index(rootURL: URL, shelfItemID: UUID, sourceID: UUID, documents: inout [String]) throws -> PageManifest {
+    func index(rootURL: URL, shelfItemID: UUID, sourceID: UUID, documents: inout [String],
+               onSkipped: ((String) -> Void)? = nil) throws -> PageManifest {
         try Task.checkCancellation()
         let rootValues: URLResourceValues
         do {
@@ -62,14 +63,14 @@ struct DirectoryIndexer: DirectoryIndexing {
             .fileSizeKey,
             .contentModificationDateKey
         ]
-        var enumerationFailed = false
+        var unreadable: [URL] = []
         guard let enumerator = FileManager.default.enumerator(
             at: rootURL,
             includingPropertiesForKeys: Array(keys),
             options: recursive ? [.skipsHiddenFiles, .skipsPackageDescendants]
                                : [.skipsHiddenFiles, .skipsPackageDescendants, .skipsSubdirectoryDescendants],
-            errorHandler: { _, _ in
-                enumerationFailed = true
+            errorHandler: { url, _ in
+                unreadable.append(url)
                 return true
             }
         ) else {
@@ -85,7 +86,7 @@ struct DirectoryIndexer: DirectoryIndexing {
             do {
                 values = try url.resourceValues(forKeys: keys)
             } catch {
-                enumerationFailed = true
+                unreadable.append(url)
                 continue
             }
 
@@ -104,8 +105,7 @@ struct DirectoryIndexer: DirectoryIndexing {
             if values.isDirectory == true { continue }
             guard values.isRegularFile == true else { continue }
             guard let relativePath = relativePath(for: url, under: rootURL) else {
-                enumerationFailed = true
-                continue
+                throw DirectoryIndexError.enumerationFailed
             }
             if let type = FormatSniffer.knownFormat(forExtension: url.pathExtension),
                type == .pdf || type.isComicArchive || type.isBookText {
@@ -128,8 +128,14 @@ struct DirectoryIndexer: DirectoryIndexing {
             )
         }
 
-        if enumerationFailed {
-            throw DirectoryIndexError.enumerationFailed
+        // Only an explicit user import can accept a partial tree. A refresh
+        // must never replace an existing manifest with an incomplete one.
+        for url in unreadable {
+            guard let onSkipped, let path = relativePath(for: url, under: rootURL) else {
+                throw DirectoryIndexError.enumerationFailed
+            }
+            onSkipped(path)
+            skippedCount += 1
         }
         try Task.checkCancellation()
         candidates.sort { lhs, rhs in

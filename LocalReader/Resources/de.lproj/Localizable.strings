@@ -81,8 +81,8 @@
 "从本机或 iCloud 导入，自动保存阅读进度。" = "Vom Gerät oder aus iCloud importieren. Der Lesestand wird automatisch gespeichert.";
 "打开文件" = "Datei öffnen";
 "PDF、EPUB、漫画压缩包" = "PDF, EPUB, Comicarchive";
-"导入文件夹" = "Ordner importieren";
-"保留目录，图片分册" = "Ordner erhalten, Bilder je Ordner gruppieren";
+"导入文件夹（含子文件夹）" = "Ordner mit Unterordnern importieren";
+"只选父文件夹，按目录分册" = "Nur den übergeordneten Ordner auswählen";
 "如何把书传到这里？" = "Wie füge ich Bücher hinzu?";
 "从“文件”选择" = "Aus „Dateien“ auswählen";
 "点“打开文件”，选择本机或 iCloud 云盘中的 PDF、电子书或漫画压缩包，再点“加入书架”。" = "Über „Datei öffnen“ ein PDF, E-Book oder Comicarchiv auf dem Gerät oder in iCloud Drive auswählen und zur Bibliothek hinzufügen.";
@@ -157,7 +157,7 @@
 "有 %@ 个文件未导入。" = "Nicht importierte Dateien: %@";
 "正在整理书架" = "Bibliothek wird sortiert";
 "打开“文件”" = "„Dateien“ öffnen";
-"进入目标文件夹，点右上角“打开”。原目录层级会保留，每层的图片单独成册，PDF、电子书和漫画压缩包分别加入书架。" = "Im Zielordner oben rechts auf „Öffnen“ tippen. Die Struktur bleibt erhalten. Bilder werden pro Ordner gruppiert, PDFs, E-Books und Comicarchive einzeln hinzugefügt.";
+"进入父文件夹，点一次右上角“打开”即可。所有子文件夹会自动导入，原目录保留。每个文件夹的图片单独成册，PDF、电子书和漫画压缩包各自成书。" = "Gehe zum übergeordneten Ordner und tippe einmal auf „Öffnen“. Alle Unterordner und ihre Struktur bleiben erhalten. Bilder pro Ordner bilden ein Buch. PDFs, E-Books und Comic-Archive werden einzeln hinzugefügt.";
 "如何打开所选文件？" = "Wie sollen die Dateien geöffnet werden?";
 "加入书架" = "Zur Bibliothek hinzufügen";
 "按压缩包内文件夹分册" = "Nach Archivordnern aufteilen";
@@ -312,3 +312,7 @@
 "新建" = "Neu";
 "主题操作失败" = "Designaktion fehlgeschlagen";
 "内置" = "Integriert";
+"按目录浏览" = "Ordner anzeigen";
+"查看全部书籍" = "Alle Bücher";
+"部分内容未导入" = "Einige Einträge wurden übersprungen";
+"有 %@ 项未导入。" = "Nicht importierte Einträge: %@.";

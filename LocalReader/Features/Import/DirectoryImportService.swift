@@ -87,12 +87,15 @@ struct DirectoryImportService: Sendable {
         var books: [ImportedShelfContent] = []
         var failures: [String] = []
         do {
-            let manifest = try DirectoryIndexer().index(rootURL: url, shelfItemID: UUID(), sourceID: UUID(),
-                                                        documents: &documents)
+            let manifest = try DirectoryIndexer(recursive: true).index(
+                rootURL: url, shelfItemID: UUID(), sourceID: UUID(), documents: &documents
+            ) { path in
+                failures.append(path + " · " + DirectoryIndexError.enumerationFailed.localizedDescription)
+            }
             let inspection = Inspection(bookmarkData: try bookmarkCoder.encode(url: url), manifest: manifest)
             books = try makeBooks(url: url, managedRelativePath: nil, inspection: inspection).map(\.content)
-        } catch DirectoryIndexError.noImages where !documents.isEmpty {
-            // This selection only contains standalone books.
+        } catch DirectoryIndexError.noImages where !documents.isEmpty || !failures.isEmpty {
+            // A parent may contain only standalone books or inaccessible children.
         }
         for path in documents {
             try Task.checkCancellation()

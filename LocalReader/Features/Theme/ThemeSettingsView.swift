@@ -16,79 +16,43 @@ struct ThemeSettingsView: View {
     var body: some View {
         ThemedSurface(page: store.resolvedPage(slot: .settings)) {
             List {
-            Section("当前主题") {
-                ThemeRow(
-                    theme: store.activeTheme,
-                    isActive: true,
-                    assets: store.assets,
-                    assetStore: assetStore
-                )
-            }
-            Section("我的主题") {
-                ForEach(store.themes.filter { !$0.isBuiltIn }) { theme in
-                    ThemeRow(
-                        theme: theme,
-                        isActive: theme.id == store.activeTheme.id,
-                        assets: store.assets,
-                        assetStore: assetStore
-                    )
-                        .contentShape(Rectangle())
-                        .onTapGesture { editingTheme = theme }
-                        .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                            Button("应用") {
-                                Task {
-                                    do { try await store.apply(themeID: theme.id) }
-                                    catch { errorMessage = error.localizedDescription }
-                                }
-                            }
-                            .tint(.accentColor)
-                        }
-                        .contextMenu {
-                            Button("应用", systemImage: "checkmark.circle") {
-                                Task { try? await store.apply(themeID: theme.id) }
-                            }
-                            Button("复制", systemImage: "plus.square.on.square") {
-                                Task { try? await store.copy(themeID: theme.id) }
-                            }
-                            Button("删除", systemImage: "trash", role: .destructive) {
-                                Task { try? await store.delete(themeID: theme.id) }
-                            }
-                        }
+                Section("当前主题") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        preview(store.activeTheme)
+                            .frame(height: 156)
+                        themeRow(store.activeTheme, active: true)
+                    }
+                    .padding(.vertical, 8)
                 }
-                Button {
-                    showNewTheme = true
-                } label: {
-                    Label("新建主题", systemImage: "plus")
+
+                Section("我的主题") {
+                    ForEach(store.themes.filter { !$0.isBuiltIn && $0.id != store.activeTheme.id }) { theme in
+                        themeRow(theme, active: false)
+                            .swipeActions(edge: .leading) {
+                                Button("应用") { apply(theme) }
+                                    .tint(.accentColor)
+                            }
+                    }
+                    Button {
+                        showNewTheme = true
+                    } label: {
+                        Label("新建主题", systemImage: "plus")
+                            .frame(minHeight: 44)
+                    }
+                    .accessibilityIdentifier("theme-create")
                 }
-                .accessibilityIdentifier("theme-create")
-            }
-            Section("默认主题") {
-                ThemeRow(
-                    theme: store.themes.first(where: \.isBuiltIn) ?? .defaultTheme,
-                    isActive: store.activeTheme.isBuiltIn,
-                    assets: store.assets,
-                    assetStore: assetStore
-                )
-                Button("恢复默认主题") {
-                    Task {
-                        do {
-                            try await store.apply(themeID: LocalTheme.defaultTheme.id)
-                        } catch {
-                            errorMessage = error.localizedDescription
-                        }
+
+                if !store.activeTheme.isBuiltIn {
+                    Section {
+                        Button("恢复默认主题") { apply(.defaultTheme) }
+                            .accessibilityIdentifier("theme-restore-default")
                     }
                 }
-                .accessibilityIdentifier("theme-restore-default")
-            }
             }
             .scrollContentBackground(.hidden)
         }
         .navigationTitle(L10n.text("界面主题"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("新建", systemImage: "plus") { showNewTheme = true }
-            }
-        }
+        .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showNewTheme) {
             NavigationStack {
                 ThemeEditorView(store: store, assetStore: assetStore)
@@ -96,11 +60,7 @@ struct ThemeSettingsView: View {
         }
         .sheet(item: $editingTheme) { theme in
             NavigationStack {
-                ThemeEditorView(
-                    store: store,
-                    theme: theme,
-                    assetStore: assetStore
-                )
+                ThemeEditorView(store: store, theme: theme, assetStore: assetStore)
             }
         }
         .alert("主题操作失败", isPresented: Binding(
@@ -112,44 +72,107 @@ struct ThemeSettingsView: View {
             Text(errorMessage ?? "")
         }
         .task {
-            if store.themes.isEmpty { try? await store.load() }
+            if store.themes.isEmpty {
+                do { try await store.load() }
+                catch { errorMessage = error.localizedDescription }
+            }
         }
     }
-}
 
-private struct ThemeRow: View {
-    let theme: LocalTheme
-    let isActive: Bool
-    let assets: [UUID: ThemeAsset]
-    let assetStore: ThemeAssetStore?
-
-    var body: some View {
-        HStack(spacing: 12) {
-            ThemePreviewView(
-                page: ThemeRendering.resolve(
-                    theme: theme,
-                    slot: .library,
-                    overrides: [:],
-                    assets: assets,
-                    assetURLProvider: assetStore
-                ),
-                compact: true
-            )
-            .frame(width: 84, height: 56)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(theme.isBuiltIn ? L10n.text("默认") : theme.name)
-                    .font(.headline)
-                Text(theme.isBuiltIn ? L10n.text("内置") : L10n.text("我的主题"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+    private func preview(_ theme: LocalTheme) -> some View {
+        let page = ThemeRendering.resolve(
+            theme: theme, slot: .library, overrides: [:],
+            assets: store.assets, assetURLProvider: assetStore
+        )
+        return ThemeBookStrip()
+            .background {
+                if page.isEnabled {
+                    ThemePreviewView(page: page, showsSampleContent: false)
+                } else {
+                    WelcomePaper()
+                }
             }
-            Spacer()
-            if isActive {
+            .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(.primary.opacity(0.08))
+            }
+            .accessibilityHidden(true)
+    }
+
+    private func themeRow(_ theme: LocalTheme, active: Bool) -> some View {
+        HStack(spacing: 12) {
+            if !active {
+                preview(theme).frame(width: 88, height: 60)
+            }
+            if theme.isBuiltIn {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(L10n.text("默认")).font(.headline)
+                    Text("内置").font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                Button {
+                    editingTheme = theme
+                } label: {
+                    HStack(spacing: 6) {
+                        Text(theme.name).font(.headline).lineLimit(2).truncationMode(.middle)
+                        Image(systemName: "pencil").foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("theme-edit-" + theme.id.uuidString)
+            }
+            if theme.isBuiltIn { Spacer() }
+            if active {
                 Image(systemName: "checkmark.circle.fill")
+                    .font(.title3)
                     .foregroundStyle(.tint)
                     .accessibilityLabel("当前主题")
+                    .accessibilityIdentifier("theme-active")
+            }
+            if !theme.isBuiltIn {
+                Menu {
+                    actions(for: theme, active: active)
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3)
+                        .frame(width: 44, height: 44)
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("更多操作")
+                .accessibilityIdentifier("theme-actions-" + theme.id.uuidString)
             }
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, active ? 0 : 4)
+        .contextMenu {
+            if !theme.isBuiltIn { actions(for: theme, active: active) }
+        }
+    }
+
+    @ViewBuilder
+    private func actions(for theme: LocalTheme, active: Bool) -> some View {
+        if !active {
+            Button("应用", systemImage: "checkmark.circle") { apply(theme) }
+        }
+        Button("复制", systemImage: "plus.square.on.square") {
+            perform { _ = try await store.copy(themeID: theme.id) }
+        }
+        if !active {
+            Button("删除", systemImage: "trash", role: .destructive) {
+                perform { try await store.delete(themeID: theme.id) }
+            }
+        }
+    }
+
+    private func apply(_ theme: LocalTheme) {
+        perform { try await store.apply(themeID: theme.id) }
+    }
+
+    private func perform(_ action: @escaping @MainActor () async throws -> Void) {
+        Task {
+            do { try await action() }
+            catch { errorMessage = error.localizedDescription }
+        }
     }
 }
