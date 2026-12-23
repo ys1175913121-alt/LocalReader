@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "LocalReader";
+"NSFaceIDUsageDescription" = "Face ID permet de lire les mots de passe des archives enregistrés dans le trousseau de cet appareil.";

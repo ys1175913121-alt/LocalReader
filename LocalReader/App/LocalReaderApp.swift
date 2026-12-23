@@ -3,6 +3,7 @@ import UIKit
 
 @main
 struct LocalReaderApp: App {
+    @AppStorage("paper.appearance") private var appearance = PaperAppearance.paper
     @State private var standard: ReaderLibrary
     @State private var privacy: PrivacyController
     @State private var themeStore: ThemeStore
@@ -58,6 +59,7 @@ struct LocalReaderApp: App {
                              themeAssetStore: themeAssetStore, useSamples: useSamples)
             }
             .environment(\.locale, L10n.locale)
+            .preferredColorScheme(appearance.scheme)
         }
     }
 

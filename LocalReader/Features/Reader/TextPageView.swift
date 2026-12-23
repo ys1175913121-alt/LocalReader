@@ -8,13 +8,13 @@ struct BookPage: Sendable, Equatable {
 }
 
 enum TextPagination {
-    static func styled(_ text: String, fontSize: CGFloat) -> NSAttributedString {
+    static func styled(_ text: String, fontSize: CGFloat, night: Bool = false) -> NSAttributedString {
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = fontSize * 0.4
         paragraph.paragraphSpacing = fontSize * 0.4
         return NSAttributedString(string: text, attributes: [
             .font: UIFont.systemFont(ofSize: fontSize),
-            .foregroundColor: UIColor(red: 0.17, green: 0.15, blue: 0.13, alpha: 1),
+            .foregroundColor: night ? UIColor(red: 0.88, green: 0.85, blue: 0.79, alpha: 1) : UIColor(red: 0.17, green: 0.15, blue: 0.13, alpha: 1),
             .paragraphStyle: paragraph
         ])
     }
@@ -99,7 +99,14 @@ final class TextPageController: ReaderDocumentController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor(red: 0.976, green: 0.958, blue: 0.913, alpha: 1)
+        view.backgroundColor = UIColor { @Sendable traits in
+            traits.userInterfaceStyle == .dark
+                ? UIColor(red: 0.105, green: 0.102, blue: 0.115, alpha: 1)
+                : UIColor(red: 0.976, green: 0.958, blue: 0.913, alpha: 1)
+        }
+        registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (controller: TextPageController, _: UITraitCollection) in
+            controller.render()
+        }
         paper.backgroundColor = .clear
         paper.isAccessibilityElement = true
         view.addSubview(paper)
@@ -175,7 +182,7 @@ final class TextPageController: ReaderDocumentController {
         guard pages.indices.contains(current) else { return }
         let page = pages[current]
         let text = (book.chapters[page.chapter].body as NSString).substring(with: NSRange(location: page.start, length: page.length))
-        paper.string = TextPagination.styled(text, fontSize: fontSize)
+        paper.string = TextPagination.styled(text, fontSize: fontSize, night: traitCollection.userInterfaceStyle == .dark)
         paper.accessibilityLabel = text
         paper.setNeedsDisplay()
     }

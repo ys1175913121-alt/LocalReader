@@ -37,10 +37,21 @@ struct SevenZipCatalogue: Sendable {
 
     let books: [Book]
     fileprivate let source: SevenZipSource
-    fileprivate let password: String
+    private let password: String
+    private let zip: LockedZIP?
+
+    init(books: [Book], source: SevenZipSource, password: String, zip: LockedZIP? = nil) {
+        self.books = books
+        self.source = source
+        self.password = password
+        self.zip = zip
+    }
+    var hasPassword: Bool { !password.isEmpty }
+    func remember(for id: UUID) async throws { try await ArchiveKeychain.save(password, id: id) }
 
     func read(_ book: Book, isPrivate: Bool, progress: ArchiveProgress) async throws -> SevenZipBooks {
         guard books.contains(book) else { throw SevenZipFailure.invalid }
+        if let zip { return try await zip.open(book, isPrivate: isPrivate, progress: progress) }
         return try await source.extractSelection(password: password, isPrivate: isPrivate,
                                                  selection: book, progress: progress)
     }
@@ -55,6 +66,9 @@ final class ArchiveProgress: DecoderDelegate, @unchecked Sendable {
 
     func startExtraction() { lock.withLock { active = true } }
     func decoder(decoder: PLzmaSDK.Decoder, path: String, progress: Double) {
+        report(progress)
+    }
+    func report(_ progress: Double) {
         lock.withLock {
             guard active, progress.isFinite else { return }
             value = min(1, max(value ?? 0, progress))
@@ -67,6 +81,7 @@ struct SevenZipSource: Identifiable, Sendable {
     let first: URL
     let grants: [URL]
     var lastKnownPart = 0
+    var isZIP: Bool { ["zip", "cbz"].contains(first.pathExtension.lowercased()) }
     var split: Bool { first.pathExtension == "001" }
 
     static func single(_ url: URL) -> Bool { ["7z", "cb7"].contains(url.pathExtension.lowercased()) }
@@ -172,11 +187,16 @@ struct SevenZipSource: Identifiable, Sendable {
     func partCount() async throws -> Int {
         let scopes = grants.filter { $0.startAccessingSecurityScopedResource() }
         defer { scopes.forEach { $0.stopAccessingSecurityScopedResource() } }
+        if isZIP { return 1 }
         return try volumes().urls.count
     }
 
     func preview(password: String) async throws -> SevenZipCatalogue {
-        try await withDecoder(password: password, progress: nil) { decoder, bytes in
+        if isZIP {
+            let archive = try LockedZIP(source: self, password: password)
+            return SevenZipCatalogue(books: archive.books, source: self, password: password, zip: archive)
+        }
+        return try await withDecoder(password: password, progress: nil) { decoder, bytes in
             let books = try index(decoder, bytes: bytes).books
             return SevenZipCatalogue(books: books, source: self, password: password)
         }
@@ -259,6 +279,10 @@ struct SevenZipSource: Identifiable, Sendable {
             let order = NaturalPathSort().compare($0.path, $1.path)
             return order == .orderedSame ? $0.item.index < $1.item.index : order == .orderedAscending
         }
+        return (entries, try grouped(entries.map { ($0.path, $0.item.size, $0.format) }))
+    }
+
+    func grouped(_ entries: [(path: String, size: UInt64, format: FileFormat)]) throws -> [SevenZipCatalogue.Book] {
         var groups: [[Int]] = []
         var folders: [String: Int] = [:]
         for (i, entry) in entries.enumerated() {
@@ -268,16 +292,15 @@ struct SevenZipSource: Identifiable, Sendable {
             if let position = folders[parent] { groups[position].append(i) }
             else { folders[parent] = groups.count; groups.append([i]) }
         }
-        let books = groups.map { indices -> SevenZipCatalogue.Book in
+        return groups.map { indices -> SevenZipCatalogue.Book in
             let firstIndex = indices[0]
             let entry = entries[firstIndex]
             let pdf = entry.format == .pdf
             let path = entry.path as NSString
             let title = pdf ? path.deletingPathExtension : path.deletingLastPathComponent
             return .init(id: firstIndex, title: title.isEmpty ? first.lastPathComponent : title,
-                         isPDF: pdf, bytes: indices.reduce(0) { $0 + entries[$1].item.size }, entries: indices)
+                         isPDF: pdf, bytes: indices.reduce(0) { $0 + entries[$1].size }, entries: indices)
         }
-        return (entries, books)
     }
 
     private func extract(_ decoder: PLzmaSDK.Decoder, entries: [Entry],
@@ -385,12 +408,15 @@ struct SevenZipBooks: Sendable {
     let skipped: [Skipped]
     let images: [URL: Data]
 
+    var zipLoader: (any ImagePageLoading)? = nil
+
     var loader: any ImagePageLoading {
+        if let zipLoader { return zipLoader }
         if directory == nil { return PrivateArchivePages(images: images) }
         return UnifiedImagePageLoader(archiveCache: nil)
     }
 
-    static func session(path: String, url: URL, memory: [URL: Data], pages urls: [URL]?) throws -> ReaderSession {
+    static func session(path: String, url: URL, memory: [URL: Data], pages urls: [URL]?, pageSizes: [URL: Int64] = [:]) throws -> ReaderSession {
         try Task.checkCancellation()
         let id = UUID(), sourceID = UUID()
         let pdf = url.pathExtension == "pdf"
@@ -411,12 +437,12 @@ struct SevenZipBooks: Sendable {
         } else if let urls {
             let records = try urls.enumerated().map { index, file -> PageRecord in
                 try Task.checkCancellation()
-                guard let data = memory[file],
+                guard let bytes = pageSizes[file] ?? memory[file].map({ Int64($0.count) }),
                       let format = FormatSniffer.knownFormat(forExtension: file.pathExtension)
                 else { throw SevenZipFailure.invalid }
                 return PageRecord(id: file.absoluteString, shelfItemID: id, sourceID: sourceID,
                                   pageIndex: index, relativePath: file.lastPathComponent, chapterPath: nil,
-                                  mediaType: format, byteCount: Int64(data.count), pixelWidth: nil, pixelHeight: nil,
+                                  mediaType: format, byteCount: bytes, pixelWidth: nil, pixelHeight: nil,
                                   sourceLocator: file.lastPathComponent, modifiedAt: nil, checksum: nil)
             }
             pages = records.count

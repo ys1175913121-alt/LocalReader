@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "LocalReader";
+"NSFaceIDUsageDescription" = "Use Face ID to read archive passwords you chose to store in this device’s keychain.";

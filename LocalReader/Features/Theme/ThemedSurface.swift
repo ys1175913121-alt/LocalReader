@@ -6,11 +6,15 @@ struct ThemedSurface<Content: View>: View {
 
     var body: some View {
         ZStack {
-            ThemePreviewView(page: page, showsSampleContent: false)
+            if page.isEnabled {
+                ThemePreviewView(page: page, showsSampleContent: false)
                 .ignoresSafeArea()
                 .allowsHitTesting(false)
+            } else {
+                WelcomePaper().ignoresSafeArea()
+            }
             content()
-                .tint(Color(hex: page.accentColorHex))
+                .tint(page.isEnabled ? Color(hex: page.accentColorHex) : WelcomePaper.ink)
         }
     }
 }

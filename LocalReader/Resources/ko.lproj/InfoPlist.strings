@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "LocalReader";
+"NSFaceIDUsageDescription" = "Face ID로 이 기기의 키체인에 저장한 압축 파일 비밀번호를 불러옵니다.";

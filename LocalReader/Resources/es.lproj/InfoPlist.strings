@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "LocalReader";
+"NSFaceIDUsageDescription" = "Face ID permite leer contraseñas de archivos guardadas en el llavero de este dispositivo.";

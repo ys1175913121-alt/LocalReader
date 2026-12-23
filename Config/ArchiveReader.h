@@ -7,6 +7,8 @@
 struct archive;
 struct archive_entry;
 struct archive *archive_read_new(void);
+int archive_read_support_format_zip_seekable(struct archive *);
+int archive_read_add_passphrase(struct archive *, const char *);
 int archive_read_support_format_rar(struct archive *);
 int archive_read_support_format_rar5(struct archive *);
 int archive_read_support_format_7zip(struct archive *);

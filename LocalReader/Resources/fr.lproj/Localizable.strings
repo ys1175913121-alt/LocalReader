@@ -431,3 +431,16 @@
 "从右向左" = "De droite à gauche";
 "清理漫画缓存" = "Vider le cache des BD";
 "仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。" = "Seules les pages en cache seront supprimées. Les fichiers, la bibliothèque et la progression seront conservés.";
+"显示模式" = "Apparence";
+"纸色" = "Papier";
+"夜间" = "Nuit";
+"输入密码阅读 ZIP" = "Ouvrir le ZIP avec un mot de passe";
+"点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Touchez + pour ajouter un livre. Fermer l’archive efface la progression des lectures temporaires.";
+"隐私模式不保存压缩包密码，切到后台会锁定。" = "Le mode privé ne mémorise aucun mot de passe et se verrouille en arrière-plan.";
+"使用生物识别打开" = "Ouvrir par biométrie";
+"忘记已存密码" = "Oublier le mot de passe";
+"用生物识别保存书架密码" = "Mémoriser le mot de passe avec la biométrie";
+"漫画按页读取，PDF 按分册打开。" = "Les BD sont lues page par page et les PDF par volume.";
+"无法使用生物识别，请手动输入密码。" = "Biométrie indisponible. Saisissez le mot de passe.";
+"读取压缩包密码" = "Lire le mot de passe de l’archive";
+"policy.archives" = "Les mots de passe ne sont pas enregistrés par défaut. Dans la bibliothèque ordinaire, vous pouvez les conserver dans le trousseau de cet appareil avec la biométrie et les effacer à l’ouverture du livre. Cette option est indisponible en mode privé.";

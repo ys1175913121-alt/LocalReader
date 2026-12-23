@@ -130,7 +130,7 @@ final class LibraryStore {
 
     // One document at a time. File access and PDFKit text extraction run outside MainActor.
     func indexStatistics() async {
-        let pending = items.filter { $0.status == .available && $0.supportsTextCount && $0.characterCount == nil }
+        let pending = items.filter { $0.status == .available && $0.supportsTextCount && $0.archiveLink == nil && $0.characterCount == nil }
         for item in pending {
             guard !Task.isCancelled else { return }
             do {
@@ -467,7 +467,37 @@ final class LibraryStore {
         try await load()
     }
 
+    func pinArchive(_ source: SevenZipSource, book: SevenZipCatalogue.Book, pages: Int) async throws -> ShelfItem {
+        let content = try ArchiveShelfLink.content(source: source, book: book, pages: pages)
+        if let existing = items.first(where: { $0.fileFingerprint == content.item.fileFingerprint }) { return existing }
+        try await repository.save(importedContent: content)
+        try await load()
+        return content.item
+    }
+
+    func relocateArchive(_ original: ShelfItem, to url: URL) async throws {
+        guard let link = original.archiveLink, let id = original.activeSourceID,
+              var stored = try await repository.source(id: id) else { throw SevenZipFailure.invalid }
+        let target = SevenZipSource(first: url, grants: [url])
+        guard target.isZIP || SevenZipSource.single(url) || (target.split && SevenZipSource.partBase(url) != nil)
+        else { throw SevenZipFailure.invalid }
+        let rebound = try link.rebound(to: target).encode()
+        var item = original
+        item.rebindSource(originalFileName: url.lastPathComponent, bookmarkData: rebound, fingerprint: item.fileFingerprint)
+        stored.bookmarkData = rebound
+        stored.displayLocation = url.lastPathComponent + "/" + link.title
+        stored.availability = .available
+        stored.updatedAt = .now
+        try await repository.saveRelocation(item: item, source: stored)
+        // A replacement file must not inherit a previously saved password.
+        try? ArchiveKeychain.remove(id: original.id)
+    }
+
     func remove(itemIDs: [UUID]) async throws {
+        let removing = Set(itemIDs)
+        for item in items where removing.contains(item.id) && item.archiveLink != nil {
+            try? ArchiveKeychain.remove(id: item.id)
+        }
         try await repository.remove(itemIDs: itemIDs)
         try await load()
     }

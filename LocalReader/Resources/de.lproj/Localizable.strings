@@ -431,3 +431,16 @@
 "从右向左" = "Von rechts nach links";
 "清理漫画缓存" = "Comic-Cache leeren";
 "仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。" = "Nur zwischengespeicherte Seiten werden gelöscht. Dateien, Bibliothek und Lesefortschritt bleiben erhalten.";
+"显示模式" = "Darstellung";
+"纸色" = "Papier";
+"夜间" = "Nacht";
+"输入密码阅读 ZIP" = "ZIP mit Passwort öffnen";
+"点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Mit + ein Buch ins Regal stellen. Beim Schließen des Archivs geht der Lesestand temporär geöffneter Bücher verloren.";
+"隐私模式不保存压缩包密码，切到后台会锁定。" = "Im privaten Modus werden keine Archivpasswörter gespeichert. Im Hintergrund wird die Ansicht gesperrt.";
+"使用生物识别打开" = "Biometrisch öffnen";
+"忘记已存密码" = "Passwort entfernen";
+"用生物识别保存书架密码" = "Buchpasswort biometrisch sichern";
+"漫画按页读取，PDF 按分册打开。" = "Comics werden seitenweise geladen, PDFs bandweise.";
+"无法使用生物识别，请手动输入密码。" = "Biometrie nicht verfügbar. Bitte Passwort eingeben.";
+"读取压缩包密码" = "Archivpasswort abrufen";
+"policy.archives" = "Archivpasswörter werden standardmäßig nicht gespeichert. Im normalen Regal können Sie sie biometrisch im Schlüsselbund des Geräts sichern und beim Öffnen des Buchs löschen. Im privaten Regal ist diese Option nicht verfügbar.";

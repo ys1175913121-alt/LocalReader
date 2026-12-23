@@ -370,7 +370,7 @@ struct GRDBShelfRepository: ShelfRepository {
         var item = try ShelfItemRecord(row: row).domain()
         item.directoryPath = row["directoryPath"]
         item.coverRevision = row["coverRevision"]
-        item.totalPages = row["totalPages"]
+        item.totalPages = item.archiveLink?.pages ?? row["totalPages"]
         item.characterCount = row["characterCount"]
         if let pages = item.totalPages, let progress = item.readingProgress {
             item.readingProgress = ReadingProgress(pageIndex: progress.pageIndex, pageCount: pages)

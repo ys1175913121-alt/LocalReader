@@ -114,6 +114,7 @@ struct ShelfCoverLoader: ShelfCoverLoading, Sendable {
             await cache.insert(result, for: key)
             return result
         }
+        guard item.archiveLink == nil else { throw ShelfCoverError.itemNotFound }
         guard let sourceID = item.activeSourceID,
               let source = try await repository.source(id: sourceID),
               source.shelfItemID == item.id

@@ -273,3 +273,35 @@ extension SevenZipReadingTests {
         XCTAssertEqual(retry.sessions.count, 1)
     }
 }
+
+extension SevenZipReadingTests {
+    @MainActor
+    func testSavedEncryptedBookReopensOnlyWithPassword() async throws {
+        let root = try folder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("volumes.7z")
+        let key = UUID().uuidString
+        let pdf = try Data(contentsOf: SampleBook.moon.url)
+        try archive([("a.pdf", pdf), ("b.pdf", pdf)], key: key).write(to: file)
+        let source = SevenZipSource(first: file, grants: [file])
+        let list = try await source.preview(password: key)
+        let book = try XCTUnwrap(list.books.last)
+        let repo = GRDBShelfRepository(database: try .inMemory())
+        let store = LibraryStore(repository: repo)
+        let saved = try await store.pinArchive(source, book: book, pages: 5)
+        XCTAssertEqual(saved.format, .pdf)
+        XCTAssertNil(saved.bookmarkData.range(of: Data(key.utf8)))
+        let link = try XCTUnwrap(saved.archiveLink)
+        let reopened = try link.resolve()
+        do {
+            _ = try await reopened.preview(password: "")
+            XCTFail("Expected authentication")
+        } catch { XCTAssertEqual(error as? SevenZipFailure, .unlock) }
+        let again = try await reopened.preview(password: key)
+        let chosen = try XCTUnwrap(again.books.first(where: link.matches))
+        XCTAssertEqual(chosen.title, "b")
+        let result = try await again.read(chosen, isPrivate: true, progress: ArchiveProgress())
+        XCTAssertNil(result.directory)
+        XCTAssertEqual(result.sessions.first?.item.totalPages, 5)
+    }
+}

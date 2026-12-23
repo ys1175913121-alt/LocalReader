@@ -981,3 +981,41 @@ extension LibraryFlowUITests {
         capture("mangartl")
     }
 }
+
+extension LibraryFlowUITests {
+    func testNightDeskAndFiles() throws {
+        #if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-with-samples", "-reset-library",
+                               "-paper.appearance", "night", "-interface.language", "zh-Hans"]
+        app.launch()
+        func capture(_ name: String) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.55))
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        let down = app.buttons["desk-all-files"]
+        XCTAssertTrue(down.waitForExistence(timeout: 12))
+        capture("nightdesk")
+        down.tap()
+        XCTAssertTrue(app.buttons["return-home"].waitForExistence(timeout: 6))
+        capture("nightfiles")
+        app.buttons["return-home"].tap()
+        XCTAssertTrue(app.buttons["open-settings"].waitForExistence(timeout: 6))
+        app.buttons["open-settings"].tap()
+        let mode = app.buttons["paper-mode"]
+        XCTAssertTrue(mode.waitForExistence(timeout: 6))
+        mode.tap()
+        XCTAssertTrue(app.buttons["夜间"].waitForExistence(timeout: 5))
+        capture("modes")
+        app.buttons["纸色"].tap()
+        app.buttons["完成"].tap()
+        XCTAssertTrue(down.waitForExistence(timeout: 6))
+        #else
+        throw XCTSkip("Requires an isolated simulator")
+        #endif
+    }
+}

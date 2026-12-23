@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @AppStorage("paper.appearance") private var appearance = PaperAppearance.paper
     @Bindable var themeStore: ThemeStore
     let assetStore: ThemeAssetStore?
 
@@ -9,6 +10,13 @@ struct SettingsView: View {
         ThemedSurface(page: themeStore.resolvedPage(slot: .settings)) {
             List {
                 Section("外观") {
+                    Picker(selection: $appearance) {
+                        ForEach(PaperAppearance.allCases, id: \.self) { style in
+                            Text(style.title).tag(style)
+                        }
+                    } label: {
+                        Label("显示模式", systemImage: "circle.lefthalf.filled")
+                    }.accessibilityIdentifier("paper-mode")
                     NavigationLink {
                         LanguageSettingsView()
                     } label: {
@@ -43,7 +51,7 @@ struct SettingsView: View {
                 Section("关于") {
                     NavigationLink {
                         ReaderInformation(title: "隐私政策", paragraphs: [
-                            "policy.overview", "policy.library", "policy.private", "policy.deletion", "policy.contact"
+                            "policy.overview", "policy.library", "policy.archives", "policy.private", "policy.deletion", "policy.contact"
                         ])
                     } label: {
                         Label("隐私政策", systemImage: "hand.raised")

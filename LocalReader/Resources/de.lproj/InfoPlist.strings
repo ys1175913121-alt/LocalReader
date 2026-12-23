@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "LocalReader";
+"NSFaceIDUsageDescription" = "Mit Face ID die im Schlüsselbund dieses Geräts gespeicherten Archivpasswörter abrufen.";

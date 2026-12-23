@@ -9,6 +9,7 @@ struct ReaderView: View {
     let onReturnHome: (() -> Void)?
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var paperScheme
     @State private var currentPageIndex: Int
     @State private var pageCount: Int
     @State private var chapters: [ReaderChapter]
@@ -63,7 +64,11 @@ struct ReaderView: View {
             let position = pages.spreadIndex(containingPage: currentPageIndex)
             let canAdvance = position + 1 < pages.spreadCount
             ZStack {
-                if isText { document(spread: 1) } else { document(spread: spread).ignoresSafeArea() }
+                if isText {
+                    document(spread: 1).environment(\.colorScheme, paperScheme)
+                } else {
+                    document(spread: spread).ignoresSafeArea()
+                }
                 if let documentError {
                     ContentUnavailableView {
                         Label(isText ? L10n.text("无法打开文字书") : L10n.text("无法打开 PDF"), systemImage: "doc.richtext")
@@ -124,7 +129,8 @@ struct ReaderView: View {
             }
         }
         .background(Color.black.ignoresSafeArea())
-        .preferredColorScheme(.dark)
+        // Scope dark chrome to the reader so the enclosing archive keeps its own paper.
+        .environment(\.colorScheme, .dark)
         .tint(.white)
         .foregroundStyle(.white)
         .accessibilityElement(children: .contain)

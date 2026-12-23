@@ -1,11 +1,40 @@
 import SwiftUI
 
+enum PaperAppearance: String, CaseIterable {
+    case paper, system, night
+    var scheme: ColorScheme? {
+        switch self {
+        case .paper: .light
+        case .night: .dark
+        case .system: nil
+        }
+    }
+    var title: String {
+        switch self {
+        case .paper: L10n.text("纸色")
+        case .system: L10n.text("跟随系统")
+        case .night: L10n.text("夜间")
+        }
+    }
+}
+
 struct WelcomePaper: View {
-    static let ink = Color(hex: "#202B46")
-    static let surface = Color(hex: "#FFFCF5")
+    nonisolated static func adaptive(_ light: UInt32, _ dark: UInt32) -> Color {
+        Color(uiColor: UIColor { @Sendable traits in
+            let rgb = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(rgb >> 16) / 255, green: CGFloat(rgb >> 8 & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        })
+    }
+
+    static let ink = adaptive(0x202B46, 0xF3E9D7)
+    static let surface = adaptive(0xFFFCF5, 0x302E32)
+    static let onInk = adaptive(0xFFFFFF, 0x262427)
+    static let card = adaptive(0xFFFFFF, 0x353238)
 
     var body: some View {
-        LinearGradient(colors: [Color(hex: "#F2EBDD"), Color(hex: "#FBF8F0"), Color(hex: "#F7F3EA")],
+        LinearGradient(colors: [Self.adaptive(0xF2EBDD, 0x211F23), Self.adaptive(0xFBF8F0, 0x19191D),
+                                Self.adaptive(0xF7F3EA, 0x252327)],
                        startPoint: .bottomLeading, endPoint: .topTrailing)
     }
 }
@@ -94,8 +123,8 @@ struct EmptyShelfView: View {
             }
             .padding(.horizontal, 22).padding(.vertical, 15)
             .frame(maxWidth: .infinity, minHeight: 80)
-            .foregroundStyle(primary ? Color.white : ink)
-            .background(primary ? ink : Color.white.opacity(0.38), in: RoundedRectangle(cornerRadius: 17))
+            .foregroundStyle(primary ? WelcomePaper.onInk : ink)
+            .background(primary ? ink : WelcomePaper.surface.opacity(0.72), in: RoundedRectangle(cornerRadius: 17))
             .overlay {
                 RoundedRectangle(cornerRadius: 17).strokeBorder(ink.opacity(primary ? 0 : 0.2))
             }

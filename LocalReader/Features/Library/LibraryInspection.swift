@@ -143,6 +143,16 @@ struct LibraryInspection: Sendable {
             report.locations[item.id] = managed ?? item.directoryPath ?? item.originalFileName
             if !full, managed != nil && item.status == .available { continue }
             do {
+                if let link = item.archiveLink {
+                    let source = try link.resolve(coder: coder)
+                    resolvedURL = source.first
+                    let access = source.grants.filter { $0.startAccessingSecurityScopedResource() }
+                    defer { access.forEach { $0.stopAccessingSecurityScopedResource() } }
+                    _ = try source.first.checkResourceIsReachable()
+                    if item.status == .unavailable { report.changes.append(SourceCheck(item: item, missing: false)) }
+                    // Several records can point to distinct books in one archive.
+                    continue
+                }
                 let resolved: (url: URL, isStale: Bool)
                 if let managed, let managedRoot {
                     let path = try ManagedRelativePath(managed)

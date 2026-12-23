@@ -431,3 +431,16 @@
 "从右向左" = "De derecha a izquierda";
 "清理漫画缓存" = "Vaciar caché de cómics";
 "仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。" = "Solo se borrarán las páginas en caché. Se conservarán los archivos, la biblioteca y el progreso.";
+"显示模式" = "Apariencia";
+"纸色" = "Papel";
+"夜间" = "Noche";
+"输入密码阅读 ZIP" = "Abrir ZIP con contraseña";
+"点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Pulsa + para añadir un libro. Al cerrar el archivo se borra el progreso de las lecturas temporales.";
+"隐私模式不保存压缩包密码，切到后台会锁定。" = "El modo privado no guarda contraseñas y se bloquea en segundo plano.";
+"使用生物识别打开" = "Abrir con biometría";
+"忘记已存密码" = "Olvidar contraseña guardada";
+"用生物识别保存书架密码" = "Guardar contraseña con biometría";
+"漫画按页读取，PDF 按分册打开。" = "Los cómics se leen por página y los PDF por volumen.";
+"无法使用生物识别，请手动输入密码。" = "Biometría no disponible. Introduce la contraseña.";
+"读取压缩包密码" = "Obtener contraseña del archivo";
+"policy.archives" = "Por defecto no se guardan contraseñas. En la estantería normal puedes guardarlas en el llavero del dispositivo con biometría y eliminarlas al abrir el libro. Esta opción no está disponible en el modo privado.";

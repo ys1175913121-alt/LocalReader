@@ -17,6 +17,8 @@ enum ComicArchiveError: LocalizedError {
 /// never materializing archive paths as files on disk.
 struct ComicArchiveReader: ArchiveReading {
     private let zip = ZIPFoundationArchiveReader()
+    private let window: SolidPageWindow?
+    init(reuseDecoder: Bool = false) { window = reuseDecoder ? SolidPageWindow() : nil }
 
     private func usesZIP(_ url: URL) -> Bool {
         let type = FormatSniffer.knownFormat(forExtension: url.pathExtension)
@@ -45,6 +47,8 @@ struct ComicArchiveReader: ArchiveReading {
     func stream(entryPath: String, from archiveURL: URL, consumer: @Sendable (Data) throws -> Void) throws {
         if usesZIP(archiveURL) {
             try zip.stream(entryPath: entryPath, from: archiveURL, consumer: consumer)
+        } else if let window {
+            try window.stream(entryPath, url: archiveURL, consumer: consumer)
         } else {
             try read(entryPath, from: archiveURL, limit: nil, consumer: consumer)
         }
@@ -76,29 +80,59 @@ struct ComicArchiveReader: ArchiveReading {
     }
 
     private func scan(_ url: URL, visit: (OpaquePointer, ArchiveEntryDescriptor) throws -> Bool) throws {
+        let cursor = try ComicCursor(url: url)
+        while let entry = try cursor.next() {
+            if try visit(cursor.handle, entry) { return }
+        }
+    }
+}
+
+/// One bounded, read-only pass through physical archive order. Access is
+/// confined to the caller, or to the lock in SolidPageWindow.
+final class ComicCursor {
+    let handle: OpaquePointer
+    private let zip: Bool
+    private let fileSize: Int
+    private let limits = ArchiveLimits.standard
+    private var total: Int64 = 0
+    private var count = 0
+
+    init(url: URL, zip: Bool = false, password: String = "") throws {
         try Task.checkCancellation()
-        guard let handle = archive_read_new() else { throw ComicArchiveError.unsupported }
-        defer { archive_read_free(handle) }
-        archive_read_support_format_rar(handle)
-        archive_read_support_format_rar5(handle)
-        archive_read_support_format_7zip(handle)
-        archive_read_support_format_tar(handle)
-        archive_read_support_filter_gzip(handle)
-        archive_read_support_filter_bzip2(handle)
-        archive_read_support_filter_xz(handle)
-        let result = url.withUnsafeFileSystemRepresentation { archive_read_open_filename(handle, $0, 65536) }
-        guard result == 0 else { throw ComicArchiveError.unsupported }
-        let limits = ArchiveLimits.standard
-        let fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-        var total: Int64 = 0
-        var count = 0
+        fileSize = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+        guard let reader = archive_read_new() else { throw ComicArchiveError.unsupported }
+        handle = reader
+        self.zip = zip
+        if zip {
+            guard archive_read_support_format_zip_seekable(reader) == 0 else { throw ComicArchiveError.unsupported }
+            if !password.isEmpty {
+                guard !password.utf8.contains(0), archive_read_add_passphrase(reader, password) == 0 else {
+                    throw SevenZipFailure.unlock
+                }
+            }
+        } else {
+            archive_read_support_format_rar(reader)
+            archive_read_support_format_rar5(reader)
+            archive_read_support_format_7zip(reader)
+            archive_read_support_format_tar(reader)
+            archive_read_support_filter_gzip(reader)
+            archive_read_support_filter_bzip2(reader)
+            archive_read_support_filter_xz(reader)
+        }
+        let result = url.withUnsafeFileSystemRepresentation { archive_read_open_filename(reader, $0, 65536) }
+        guard result == 0 else { throw ComicArchiveError.corrupt }
+    }
+
+    deinit { archive_read_free(handle) }
+
+    func next() throws -> ArchiveEntryDescriptor? {
         while true {
             try Task.checkCancellation()
             var raw: OpaquePointer?
             let status = archive_read_next_header(handle, &raw)
-            if status == 1 { return } // ARCHIVE_EOF
+            if status == 1 { return nil } // ARCHIVE_EOF
             guard let raw else { throw ComicArchiveError.corrupt }
-            guard archive_entry_is_encrypted(raw) == 0 else { throw ComicArchiveError.encrypted }
+            guard zip || archive_entry_is_encrypted(raw) == 0 else { throw ComicArchiveError.encrypted }
             guard status == 0 else { throw ComicArchiveError.corrupt }
             count += 1
             guard count <= limits.maximumEntryCount else { throw ArchiveIndexError.tooManyEntries }
@@ -122,7 +156,93 @@ struct ComicArchiveReader: ArchiveReading {
             }
             let entry = ArchiveEntryDescriptor(path: path.value, compressedSize: size,
                 uncompressedSize: size, checksum: 0, kind: .file, indexByName: true)
-            if try visit(handle, entry) { return }
+            return entry
+        }
+    }
+
+    func consume(_ entry: ArchiveEntryDescriptor, progress: ArchiveProgress? = nil,
+                 _ sink: (Data) throws -> Void) throws {
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        var remaining = entry.uncompressedSize
+        while true {
+            try Task.checkCancellation()
+            let n = buffer.withUnsafeMutableBytes { archive_read_data(handle, $0.baseAddress, $0.count) }
+            guard n >= 0, n <= remaining else { throw SevenZipFailure.unlock }
+            if n == 0 {
+                guard remaining == 0 else { throw SevenZipFailure.unlock }
+                return
+            }
+            remaining -= Int64(n)
+            try sink(Data(buffer.prefix(n)))
+            progress?.report(1 - Double(remaining) / Double(entry.uncompressedSize))
+        }
+    }
+}
+
+/// Retain one decoder between page turns. Buffer only the next three small
+/// images (16 MiB total). Seeking backwards outside this window needs a new pass.
+final class SolidPageWindow: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cursor: ComicCursor?
+    private var identity: String?
+    private var passed = Set<String>()
+    private var pending: [String: Data] = [:]
+    private var held: ArchiveEntryDescriptor?
+    private var passes = 0
+    var scanCount: Int { lock.withLock { passes } }
+
+    private func reset() {
+        cursor = nil
+        pending.removeAll()
+        passed.removeAll()
+        held = nil
+    }
+
+    func stream(_ path: String, url: URL, consumer: (Data) throws -> Void) throws {
+        try lock.withLock {
+            try Task.checkCancellation()
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            let key = [url.path, String(describing: attributes[.systemFileNumber]),
+                       String(describing: attributes[.size]),
+                       String((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)].joined(separator: "|")
+            if identity != key { reset(); identity = key }
+            if let data = pending.removeValue(forKey: path) { try consumer(data); return }
+            if passed.contains(path) { reset() }
+            do {
+                if cursor == nil {
+                    cursor = try ComicCursor(url: url)
+                    passes += 1
+                }
+                guard let cursor else { throw ComicArchiveError.corrupt }
+                while let entry = try held ?? cursor.next() {
+                    held = nil
+                    passed.insert(entry.path)
+                    if entry.path != path { continue }
+                    try cursor.consume(entry, consumer)
+                    // A later corrupt member must not invalidate the requested page.
+                    do { try prefetch(cursor) } catch { reset() }
+                    try Task.checkCancellation()
+                    return
+                }
+                throw ArchiveReadError.missingEntry(path)
+            } catch {
+                reset()
+                throw error
+            }
+        }
+    }
+
+    private func prefetch(_ cursor: ComicCursor) throws {
+        var room = 16 * 1024 * 1024 - pending.values.reduce(0) { $0 + $1.count }
+        while pending.count < 3, let entry = try cursor.next() {
+            guard entry.uncompressedSize <= room,
+                  FormatSniffer.knownFormat(forExtension: (entry.path as NSString).pathExtension)?.isImage == true
+            else { held = entry; break }
+            var data = Data()
+            try cursor.consume(entry) { data.append($0) }
+            passed.insert(entry.path)
+            room -= data.count
+            pending[entry.path] = data
         }
     }
 }

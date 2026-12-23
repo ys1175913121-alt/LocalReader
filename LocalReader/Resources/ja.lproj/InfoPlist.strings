@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "LocalReader";
+"NSFaceIDUsageDescription" = "Face ID でこのデバイスのキーチェーンに保存したアーカイブのパスワードを読み取ります。";

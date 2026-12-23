@@ -137,7 +137,7 @@ struct ArchivePageImageLoader: ImagePageLoading, Sendable {
     let cache: ArchivePageCache?
 
     init(
-        archiveReader: any ArchiveReading = ComicArchiveReader(),
+        archiveReader: any ArchiveReading = ComicArchiveReader(reuseDecoder: true),
         securityScope: SecurityScope = .system,
         cache: ArchivePageCache? = ArchivePageCache.shared
     ) {

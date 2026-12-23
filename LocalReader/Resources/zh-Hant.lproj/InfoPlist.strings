@@ -1,1 +1,2 @@
 "CFBundleDisplayName" = "本地閱讀";
+"NSFaceIDUsageDescription" = "使用 Face ID 讀取你選擇存放在本機鑰匙圈的壓縮檔密碼。";

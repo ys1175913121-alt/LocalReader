@@ -431,3 +431,16 @@
 "从右向左" = "Right to left";
 "清理漫画缓存" = "Clear comic cache";
 "仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。" = "Only cached comic pages will be removed. Your files, library and progress will be kept.";
+"显示模式" = "Appearance";
+"纸色" = "Paper";
+"夜间" = "Night";
+"输入密码阅读 ZIP" = "Open ZIP with password";
+"点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Tap + to add a book to your shelf. Closing the archive clears progress for temporary books.";
+"隐私模式不保存压缩包密码，切到后台会锁定。" = "Private mode never saves archive passwords and locks in the background.";
+"使用生物识别打开" = "Open with biometrics";
+"忘记已存密码" = "Forget saved password";
+"用生物识别保存书架密码" = "Save this book’s password with biometrics";
+"漫画按页读取，PDF 按分册打开。" = "Comics load one page at a time. PDFs open one book at a time.";
+"无法使用生物识别，请手动输入密码。" = "Biometrics unavailable. Enter the password manually.";
+"读取压缩包密码" = "Retrieve archive password";
+"policy.archives" = "Archive passwords are not stored by default. On the regular shelf you can opt in to saving a password in this device’s keychain with biometrics. Reopen the book to forget the password. This option is unavailable on the private shelf.";

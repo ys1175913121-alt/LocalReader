@@ -18,7 +18,7 @@ struct ResumeDock: View {
                             .lineLimit(1).minimumScaleFactor(0.75)
                     }
                     Spacer(minLength: 0)
-                    Text("续读").font(.subheadline.bold()).foregroundStyle(.white)
+                    Text("续读").font(.subheadline.bold()).foregroundStyle(WelcomePaper.onInk)
                         .padding(.horizontal, 14).frame(minHeight: 38)
                         .background(WelcomePaper.ink, in: Capsule())
                 }.contentShape(Rectangle())
@@ -217,7 +217,7 @@ struct ReadingDesk<Actions: View>: View {
             Button { open(book) } label: {
                 Label(book.readingProgress == nil ? L10n.text("开始阅读") : L10n.text("继续阅读"), systemImage: "book")
                     .font(.headline).frame(maxWidth: wide ? 245 : 255, minHeight: 54)
-                    .foregroundStyle(.white).background(ink, in: Capsule())
+                    .foregroundStyle(WelcomePaper.onInk).background(ink, in: Capsule())
             }
             .padding(.top, wide ? 13 : 6)
             .accessibilityIdentifier("desk-read")
