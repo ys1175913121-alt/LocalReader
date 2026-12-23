@@ -15,6 +15,11 @@ struct ReaderPagination: Equatable {
         return (pageCount + pagesPerSpread - 1) / pagesPerSpread
     }
 
+    // The same transform converts both physical positions and logical indices.
+    func mappedSpread(_ index: Int, reversed: Bool) -> Int {
+        reversed ? max(0, spreadCount - 1 - index) : index
+    }
+
     func clampedPageIndex(_ pageIndex: Int) -> Int {
         guard pageCount > 0 else { return 0 }
         return min(max(pageIndex, 0), pageCount - 1)
@@ -88,6 +93,8 @@ enum ReaderLayoutPolicy {
         switch mode {
         case .automatic:
             return containerSize.width > containerSize.height ? .horizontal : .vertical
+        case .rightToLeft:
+            return .horizontal
         case .horizontal, .vertical:
             return mode
         }
@@ -173,6 +180,7 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
     private var pagesPerSpread = 1
     private var lastLayoutSize = CGSize.zero
     private var positionedInitialPage = false
+    private var reversed: Bool { scrollDirectionMode == .rightToLeft }
 
     var onPageChange: ((Int) -> Void)?
     var onToggleChrome: (() -> Void)?
@@ -213,6 +221,12 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
         let centerTap = UITapGestureRecognizer(target: self, action: #selector(didTapReader(_:)))
         centerTap.cancelsTouchesInView = false
         centerTap.delegate = self
+        let zoomTap = UITapGestureRecognizer(target: self, action: #selector(doubleTap(_:)))
+        zoomTap.numberOfTapsRequired = 2
+        zoomTap.cancelsTouchesInView = false
+        zoomTap.delegate = self
+        centerTap.require(toFail: zoomTap)
+        collectionView.addGestureRecognizer(zoomTap)
         collectionView.addGestureRecognizer(centerTap)
         view.addSubview(collectionView)
         NSLayoutConstraint.activate([
@@ -281,9 +295,11 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
         ) as? ImagePageSpreadCell else {
             return UICollectionViewCell()
         }
-        let pages = pagination.pageIndices(forSpread: indexPath.item).map {
+        let logical = pagination.mappedSpread(indexPath.item, reversed: reversed)
+        var pages = pagination.pageIndices(forSpread: logical).map {
             session.manifest.pages[$0]
         }
+        if reversed { pages.reverse() }
         cell.configure(
             rootURL: session.sourceURL,
             pages: pages,
@@ -320,7 +336,9 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
 
     func setScrollDirection(_ mode: ReaderScrollDirection) {
         guard scrollDirectionMode != mode else { return }
+        let wasReversed = reversed
         scrollDirectionMode = mode
+        if wasReversed != reversed && isViewLoaded { collectionView.reloadData() }
         positionedInitialPage = false
         lastLayoutSize = .zero
         view.setNeedsLayout()
@@ -338,7 +356,7 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
             max(Int(round(axisOffset / axisLength)), 0),
             max(pagination.spreadCount - 1, 0)
         )
-        let pageIndex = pagination.leadingPageIndex(forSpread: spreadIndex)
+        let pageIndex = pagination.leadingPageIndex(forSpread: pagination.mappedSpread(spreadIndex, reversed: reversed))
         guard pageIndex != currentPageIndex else { return }
         currentPageIndex = pageIndex
         onPageChange?(pageIndex)
@@ -372,6 +390,9 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
         _ gestureRecognizer: UIGestureRecognizer,
         shouldReceive touch: UITouch
     ) -> Bool {
+        if let tap = gestureRecognizer as? UITapGestureRecognizer, tap.numberOfTapsRequired == 2 {
+            return ReaderChromeTapPolicy.shouldReceive(touchView: touch.view)
+        }
         if !ReaderChromeTapPolicy.shouldToggle(at: touch.location(in: collectionView), in: collectionView.bounds) {
             var ancestor = touch.view
             while let view = ancestor, view !== collectionView {
@@ -395,11 +416,22 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
         let axisLength = resolvedScrollDirection == .horizontal
             ? collectionView.bounds.width
             : collectionView.bounds.height
-        let value = CGFloat(spreadIndex) * axisLength
+        let value = CGFloat(pagination.mappedSpread(spreadIndex, reversed: reversed)) * axisLength
         if resolvedScrollDirection == .horizontal {
             return CGPoint(x: value, y: 0)
         }
         return CGPoint(x: 0, y: value)
+    }
+
+    @objc private func doubleTap(_ gesture: UITapGestureRecognizer) {
+        var hit = collectionView.hitTest(gesture.location(in: collectionView), with: nil)
+        while let view = hit {
+            if let cell = view as? ZoomableImagePageCell {
+                cell.toggleZoom(at: gesture.location(in: cell))
+                return
+            }
+            hit = view.superview
+        }
     }
 
     @objc private func didTapReader(_ gesture: UITapGestureRecognizer) {
@@ -415,7 +447,7 @@ final class ImagePageCollectionViewController: ReaderDocumentController,
 
     override func turnPage(by delta: Int) {
         let position = pagination.spreadIndex(containingPage: currentPageIndex)
-        let target = position + delta
+        let target = position + (reversed ? -delta : delta)
         guard (0..<pagination.spreadCount).contains(target) else { return }
         onPageChange?(pagination.leadingPageIndex(forSpread: target))
     }
@@ -637,6 +669,18 @@ final class ZoomableImagePageCell: UICollectionViewCell, UIScrollViewDelegate {
             bottom: verticalInset,
             right: horizontalInset
         )
+    }
+
+    func toggleZoom(at point: CGPoint, animated: Bool = true) {
+        guard imageView.image != nil else { return }
+        if scrollView.zoomScale > scrollView.minimumZoomScale + 0.01 {
+            scrollView.setZoomScale(scrollView.minimumZoomScale, animated: animated)
+        } else {
+            let center = imageView.convert(point, from: self)
+            let size = CGSize(width: scrollView.bounds.width / 2.5, height: scrollView.bounds.height / 2.5)
+            scrollView.zoom(to: CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2,
+                                       width: size.width, height: size.height), animated: animated)
+        }
     }
 
     @objc private func retry() {

@@ -75,7 +75,11 @@ struct SevenZipView: View {
     @State private var failure: String?
     @State private var books: SevenZipBooks?
     @State private var selected: ReaderSession?
-    @State private var progress: [UUID: ReadingProgress] = [:]
+    @State private var progress: [Int: ReadingProgress] = [:]
+    @State private var catalogue: SevenZipCatalogue?
+    @State private var activeBook: SevenZipCatalogue.Book?
+    @State private var meter: ArchiveProgress?
+    @State private var issues: [Int: String] = [:]
     @State private var volumeCount: Int?
     @FocusState private var editing: Bool
 
@@ -90,10 +94,10 @@ struct SevenZipView: View {
 
     var body: some View {
         ZStack {
-            if let session = selected, let books {
+            if let session = selected, let books, let activeBook {
                 ReaderView(session: session, loader: books.loader,
-                           onProgress: { progress[session.id] = $0 },
-                           onClose: { selected = nil },
+                           onProgress: { progress[activeBook.id] = $0 },
+                           onClose: releaseBook,
                            onReturnHome: home.map { action in { close(); action() } })
                     .id(session.id)
             } else {
@@ -114,11 +118,10 @@ struct SevenZipView: View {
                             }
                             Text(source.first.lastPathComponent).font(.title2.bold())
                                 .lineLimit(3).truncationMode(.middle)
-                            if let books {
-                                contents(books)
-                            } else if operation != nil {
-                                ProgressView("正在解压，请稍候…")
-                                    .frame(maxWidth: .infinity).padding(.vertical, 36)
+                            if let meter {
+                                pending(meter)
+                            } else if let catalogue {
+                                contents(catalogue)
                             } else {
                                 unlockForm
                             }
@@ -190,7 +193,7 @@ struct SevenZipView: View {
             .padding(.leading, 14).background(.white, in: RoundedRectangle(cornerRadius: 12))
             Text("无密码可留空").font(.footnote).foregroundStyle(.secondary)
             Button(action: unlock) {
-                Label("开始阅读", systemImage: "book")
+                Label("查看目录", systemImage: "list.bullet")
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
@@ -204,37 +207,86 @@ struct SevenZipView: View {
         }
     }
 
-    private func contents(_ list: SevenZipBooks) -> some View {
-        LazyVStack(spacing: 12) {
-            if !list.skipped.isEmpty {
-                DisclosureGroup(L10n.text("有 %@ 本无法打开", String(list.skipped.count))) {
-                    ForEach(list.skipped.indices, id: \.self) { index in
-                        let skipped = list.skipped[index]
-                        Text(skipped.path + " · " + skipped.reason.localizedDescription)
-                            .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+    private func pending(_ meter: ArchiveProgress) -> some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text(activeBook?.title ?? L10n.text("正在读取目录…")).font(.headline)
+            TimelineView(.periodic(from: meter.start, by: 0.2)) { timeline in
+                let elapsed = max(0, Int(timeline.date.timeIntervalSince(meter.start)))
+                let fraction = meter.fraction
+                VStack(spacing: 10) {
+                    if let fraction {
+                        ProgressView(value: fraction)
+                    } else {
+                        ProgressView()
                     }
-                }.padding(14).background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
+                    HStack {
+                        Text(L10n.text("已用 %@ 秒", String(elapsed)))
+                        Spacer()
+                        if let fraction { Text(fraction, format: .percent.precision(.fractionLength(0))) }
+                    }.font(.subheadline.monospacedDigit())
+                }
             }
-            ForEach(list.sessions) { book in
-                Button {
-                    selected = ReaderSession(item: book.item, source: book.source, content: book.content,
-                                             sourceURL: book.sourceURL, initialPageIndex: progress[book.id]?.pageIndex ?? 0,
-                                             isTemporary: true, embeddedPDF: book.embeddedPDF)
-                } label: {
+            Button(activeBook == nil ? "取消" : "取消解压", role: .cancel) {
+                operation?.cancel()
+            }.frame(maxWidth: .infinity, minHeight: 44).accessibilityIdentifier("seven-cancel")
+        }.padding(18).background(.white, in: RoundedRectangle(cornerRadius: 16))
+    }
+
+    private func contents(_ list: SevenZipCatalogue) -> some View {
+        LazyVStack(alignment: .leading, spacing: 12) {
+            Text("选择一本书，仅解压所选分册。").font(.subheadline).foregroundStyle(.secondary)
+            ForEach(list.books) { book in
+                Button { read(book, in: list) } label: {
                     HStack(spacing: 14) {
-                        Image(systemName: book.content.isPDF ? "doc.richtext" : "photo.stack").font(.title2)
+                        Image(systemName: book.isPDF ? "doc.richtext" : "photo.stack").font(.title2)
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(book.item.displayName).multilineTextAlignment(.leading).font(.headline)
-                            Text(progress[book.id]?.pageLabel ?? L10n.text("共 %@ 页", String(book.item.totalPages ?? 0)))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                            Text(book.title).multilineTextAlignment(.leading).font(.headline)
+                            if let error = issues[book.id] {
+                                Text(error).foregroundStyle(.red).font(.callout)
+                                    .multilineTextAlignment(.leading)
+                            } else {
+                                HStack {
+                                    if let last = progress[book.id] { Text(last.pageLabel) }
+                                    else if !book.isPDF { Text(L10n.text("共 %@ 页", String(book.entries.count))) }
+                                    Text(ByteCountFormatter.string(fromByteCount: Int64(book.bytes), countStyle: .file))
+                                }.font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            }
                         }
                         Spacer()
                         Image(systemName: "chevron.right").font(.caption)
                     }
                     .padding(16).background(.white, in: RoundedRectangle(cornerRadius: 14))
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("seven-book")
+                .buttonStyle(.plain).accessibilityIdentifier("seven-book")
+            }
+            Button("重新输入密码") { catalogue = nil; editing = true }
+                .frame(minHeight: 44)
+        }
+    }
+
+    private func read(_ book: SevenZipCatalogue.Book, in list: SevenZipCatalogue) {
+        guard operation == nil else { return }
+        let tracker = ArchiveProgress()
+        meter = tracker
+        activeBook = book
+        issues[book.id] = nil
+        operation = Task {
+            defer {
+                meter = nil
+                operation = nil
+                if selected == nil { activeBook = nil }
+            }
+            do {
+                let result = try await list.read(book, isPrivate: isPrivate, progress: tracker)
+                try Task.checkCancellation()
+                guard let session = result.sessions.first else { throw SevenZipFailure.empty }
+                books = result
+                selected = ReaderSession(item: session.item, source: session.source, content: session.content,
+                    sourceURL: session.sourceURL, initialPageIndex: progress[book.id]?.pageIndex ?? 0,
+                    isTemporary: true, embeddedPDF: session.embeddedPDF)
+            } catch {
+                guard !Task.isCancelled else { return }
+                issues[book.id] = error.localizedDescription
             }
         }
     }
@@ -246,12 +298,14 @@ struct SevenZipView: View {
         password = ""
         revealed = false
         failure = nil
+        meter = ArchiveProgress()
         operation = Task {
-            defer { operation = nil }
+            defer { operation = nil; meter = nil }
             do {
-                let result = try await input.open(password: key, isPrivate: isPrivate)
+                let result = try await input.preview(password: key)
                 try Task.checkCancellation()
-                books = result
+                catalogue = result
+                issues.removeAll()
             } catch is CancellationError {} catch {
                 guard !Task.isCancelled else { return }
                 failure = (error as? SevenZipFailure)?.errorDescription
@@ -264,10 +318,17 @@ struct SevenZipView: View {
     private func cleanUp() {
         operation?.cancel()
         password = ""
+        catalogue = nil
+        releaseBook()
+        progress.removeAll()
+        issues.removeAll()
+    }
+
+    private func releaseBook() {
+        selected = nil
+        activeBook = nil
         books?.directory?.clear()
         books = nil
-        selected = nil
-        progress.removeAll()
     }
 
     private func close() {

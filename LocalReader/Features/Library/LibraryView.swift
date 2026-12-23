@@ -414,8 +414,9 @@ struct LibraryView: View {
                         store.recordReading(itemID: session.id, progress: progress)
                     }
                 },
-                onClose: { readerSession = nil },
+                onClose: { store.commitProgress(); readerSession = nil },
                 onReturnHome: hasBooks ? {
+                    store.commitProgress()
                     readerSession = nil
                     returnHome()
                 } : nil

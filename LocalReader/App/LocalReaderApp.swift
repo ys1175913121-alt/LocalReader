@@ -68,6 +68,7 @@ struct LocalReaderApp: App {
         if arguments.contains("-reset-reader-settings") {
             let defaults = UserDefaults.standard
             defaults.removeObject(forKey: "reader.pageMode")
+            defaults.removeObject(forKey: "reader.pdfPageMode")
             defaults.removeObject(forKey: "reader.scrollDirection")
             defaults.removeObject(forKey: "reader.autoPageTurnEnabled")
             defaults.removeObject(forKey: "reader.autoPageTurnInterval")

@@ -36,10 +36,11 @@ final class ReaderLibrary: Identifiable {
         let mutation = managedRoot.map {
             ManagedLibraryMutationService(rootURL: $0, repository: repository, bookmarkCoder: coder)
         }
-        store = LibraryStore(repository: repository, syncService: sync, mutationService: mutation)
+        store = LibraryStore(repository: repository, syncService: sync, mutationService: mutation,
+                             coalesceProgress: managedRoot == nil)
         relocation = RelocationService(repository: repository, bookmarkCoder: coder)
         reader = ReaderPreparationService(repository: repository, bookmarkCoder: coder)
-        pages = UnifiedImagePageLoader(archiveCache: managedRoot == nil ? nil : ArchivePageCache())
+        pages = UnifiedImagePageLoader(archiveCache: managedRoot == nil ? nil : ArchivePageCache.shared)
         covers = ShelfCoverLoader(repository: repository, bookmarkCoder: coder, imagePageLoader: pages)
     }
 }

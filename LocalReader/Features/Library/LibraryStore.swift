@@ -95,6 +95,9 @@ final class LibraryStore {
     private(set) var managedHierarchy = ManagedLibraryHierarchy(entries: [])
     private(set) var isSynchronizing = false
     private var synchronizationPending = false
+    private let coalesceProgress: Bool
+    @ObservationIgnored private var latest: (item: UUID, value: ReadingProgress, date: Date)?
+    @ObservationIgnored private var progressTimer: Task<Void, Never>?
     @ObservationIgnored private var pendingWrite: Task<Void, Never>?
     var selectedScope: LibraryScope = .all
     var selectedManagedPath: String? {
@@ -186,8 +189,10 @@ final class LibraryStore {
     init(
         repository: any ShelfRepository,
         syncService: (any ManagedLibrarySyncing)? = nil,
-        mutationService: ManagedLibraryMutationService? = nil
+        mutationService: ManagedLibraryMutationService? = nil,
+        coalesceProgress: Bool = false
     ) {
+        self.coalesceProgress = coalesceProgress
         self.repository = repository
         self.syncService = syncService
         self.mutationService = mutationService
@@ -206,6 +211,22 @@ final class LibraryStore {
         let date = Date.now
         items[index].lastOpenedAt = date
         items[index].readingProgress = progress
+        if let latest, latest.item != itemID { commitProgress() }
+        latest = (itemID, progress, date)
+        guard coalesceProgress else { commitProgress(); return }
+        // A bounded window also saves during continuous scrubbing or key repeat.
+        guard progressTimer == nil else { return }
+        progressTimer = Task { [weak self] in
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            self?.commitProgress()
+        }
+    }
+
+    func commitProgress() {
+        progressTimer?.cancel()
+        progressTimer = nil
+        guard let (itemID, progress, date) = latest else { return }
+        latest = nil
         let previous = pendingWrite
         pendingWrite = Task { [weak self, repository] in
             await previous?.value
@@ -218,6 +239,7 @@ final class LibraryStore {
     }
 
     func flushReadingProgress() async {
+        commitProgress()
         await pendingWrite?.value
     }
 

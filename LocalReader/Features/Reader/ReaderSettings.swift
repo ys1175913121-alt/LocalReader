@@ -34,6 +34,7 @@ enum ReaderScrollDirection: String, CaseIterable, Identifiable, Sendable {
     case automatic
     case horizontal
     case vertical
+    case rightToLeft
 
     var id: String { rawValue }
 
@@ -45,6 +46,8 @@ enum ReaderScrollDirection: String, CaseIterable, Identifiable, Sendable {
             L10n.text("横向")
         case .vertical:
             L10n.text("纵向")
+        case .rightToLeft:
+            L10n.text("从右向左")
         }
     }
 
@@ -56,6 +59,8 @@ enum ReaderScrollDirection: String, CaseIterable, Identifiable, Sendable {
             "arrow.left.and.right"
         case .vertical:
             "arrow.up.and.down"
+        case .rightToLeft:
+            "arrow.left"
         }
     }
 }

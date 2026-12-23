@@ -626,3 +626,24 @@ extension LibraryStoreTests {
         XCTAssertEqual(store.lastError, DirectoryIndexError.noImages.errorDescription)
     }
 }
+
+extension LibraryStoreTests {
+    func testPrivateProgressFlushKeepsLastPageAcrossBooks() async throws {
+        let repo = GRDBShelfRepository(database: try .inMemory())
+        let a = ShelfItem.fixture(id: UUID()), b = ShelfItem.fixture(id: UUID())
+        try await repo.save(item: a)
+        try await repo.save(item: b)
+        let store = LibraryStore(repository: repo, coalesceProgress: true)
+        try await store.load()
+        for i in 1...15 {
+            store.recordReading(itemID: a.id, progress: try XCTUnwrap(.init(pageIndex: i, pageCount: 20)))
+        }
+        let before = try await repo.item(id: a.id)
+        XCTAssertNil(before?.readingProgress)
+        store.recordReading(itemID: b.id, progress: try XCTUnwrap(.init(pageIndex: 2, pageCount: 20)))
+        await store.flushReadingProgress()
+        let first = try await repo.item(id: a.id), second = try await repo.item(id: b.id)
+        XCTAssertEqual(first?.readingProgress?.pageIndex, 15)
+        XCTAssertEqual(second?.readingProgress?.pageIndex, 2)
+    }
+}

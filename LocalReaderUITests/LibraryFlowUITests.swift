@@ -323,8 +323,9 @@ final class LibraryFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["第 1 页，共 3 页"].waitForExistence(timeout: 3))
 
         reader.tap()
-        XCTAssertFalse(app.sliders["reader-page-slider"].exists)
-        XCTAssertFalse(app.staticTexts["reader-page-number"].exists)
+        // A single tap is recognized only after the double-tap recognizer fails.
+        XCTAssertTrue(app.sliders["reader-page-slider"].waitForNonExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["reader-page-number"].waitForNonExistence(timeout: 2))
 
         reader.tap()
         let slider = app.sliders["reader-page-slider"]
@@ -805,7 +806,7 @@ extension LibraryFlowUITests {
         let next = app.buttons["pdf-next-page"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         next.tap()
-        XCTAssertTrue(app.staticTexts["第 2 页，共 5 页"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts[pad ? "第 3 页，共 5 页" : "第 2 页，共 5 页"].waitForExistence(timeout: 4))
         if pad {
             let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             center.tap()
@@ -824,7 +825,7 @@ extension LibraryFlowUITests {
         XCTAssertTrue(down.waitForExistence(timeout: 8))
         capture("resume")
         app.buttons["desk-read"].tap()
-        XCTAssertTrue(app.staticTexts["第 2 页，共 5 页"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.staticTexts[pad ? "第 3 页，共 5 页" : "第 2 页，共 5 页"].waitForExistence(timeout: 4))
         app.buttons["关闭阅读器"].tap()
         XCTAssertTrue(down.waitForExistence(timeout: 4))
         cover.swipeDown()
@@ -918,5 +919,65 @@ extension LibraryFlowUITests {
 #else
         throw XCTSkip("Fixture for simulator only")
 #endif
+    }
+}
+
+extension LibraryFlowUITests {
+    func testWidePDFAndMangaDirection() throws {
+        guard UIDevice.current.userInterfaceIdiom == .pad else { throw XCTSkip("Requires iPad") }
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        func capture(_ name: String) {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.7))
+            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            shot.name = name
+            shot.lifetime = .keepAlways
+            add(shot)
+        }
+        app.launchArguments = ["-ui-testing", "-reset-library", "-reset-reader-settings", "-with-samples"]
+        app.launch()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        XCTAssertTrue(waitForLandscape(app, timeout: 8))
+        let down = app.buttons["desk-all-files"]
+        XCTAssertTrue(down.waitForExistence(timeout: 12))
+        app.buttons["desk-read"].tap()
+        let next = app.buttons["pdf-next-page"]
+        XCTAssertTrue(next.waitForExistence(timeout: 9))
+        next.tap()
+        XCTAssertTrue(app.staticTexts["第 3 页，共 5 页"].waitForExistence(timeout: 6))
+        capture("pdfspread")
+        next.tap()
+        XCTAssertTrue(app.staticTexts["第 5 页，共 5 页"].waitForExistence(timeout: 5))
+        XCTAssertFalse(next.isEnabled)
+        app.buttons["pdf-previous-page"].tap()
+        app.buttons["reader-page-mode-menu"].tap()
+        app.buttons["单页"].tap()
+        next.tap()
+        XCTAssertTrue(app.staticTexts["第 4 页，共 5 页"].waitForExistence(timeout: 5))
+        app.buttons["close-pdf-reader"].tap()
+        XCTAssertTrue(down.waitForExistence(timeout: 5))
+        down.tap()
+        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-item-' AND label == %@", "夜航线")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 6))
+        book.tap()
+        let menu = app.buttons["reader-scroll-direction-menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 8))
+        menu.tap()
+        app.buttons["从右向左"].tap()
+        let reader = app.otherElements["image-page-reader"]
+        let right = reader.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 0.48))
+        right.doubleTap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        XCTAssertTrue(app.staticTexts["第 1 页，共 4 页"].exists)
+        right.doubleTap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        reader.swipeRight()
+        XCTAssertTrue(app.staticTexts["第 3 页，共 4 页"].waitForExistence(timeout: 6))
+        reader.swipeLeft()
+        XCTAssertTrue(app.staticTexts["第 1 页，共 4 页"].waitForExistence(timeout: 6))
+        menu.tap()
+        XCTAssertTrue(app.buttons["从右向左"].waitForExistence(timeout: 5))
+        capture("mangartl")
     }
 }

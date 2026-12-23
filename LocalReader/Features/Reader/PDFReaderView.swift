@@ -4,6 +4,7 @@ import SwiftUI
 struct PDFDocumentView: UIViewControllerRepresentable {
     let url: URL
     var embeddedPDF: Data? = nil
+    var spread: Int = 1
     let initialPageIndex: Int
     @Binding var currentPageIndex: Int
     @Binding var pageCount: Int
@@ -24,6 +25,7 @@ struct PDFDocumentView: UIViewControllerRepresentable {
         controller.onError = onError
         controller.onToggleChrome = onToggleChrome
         controller.onFullScreenChange = onFullScreenChange
+        controller.setSpread(spread)
         return controller
     }
 
@@ -39,6 +41,7 @@ struct PDFDocumentView: UIViewControllerRepresentable {
         controller.onError = onError
         controller.onToggleChrome = onToggleChrome
         controller.onFullScreenChange = onFullScreenChange
+        controller.setSpread(spread)
         controller.setCurrentPage(currentPageIndex, animated: false)
     }
 }
@@ -49,6 +52,7 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
     private let embeddedPDF: Data?
     private let initialPageIndex: Int
     private let pdfView = PDFView()
+    private var spread = 1
     private var document: PDFDocument?
     private var startedSecurityScope = false
     private var hasLoadedDocument = false
@@ -76,7 +80,8 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
         pdfView.translatesAutoresizingMaskIntoConstraints = false
         pdfView.backgroundColor = .black
         pdfView.autoScales = true
-        pdfView.displayMode = .singlePage
+        pdfView.displaysAsBook = false
+        pdfView.displayMode = spread == 2 ? .twoUp : .singlePage
         pdfView.displayDirection = .horizontal
         pdfView.usePageViewController(false)
         pdfView.pageShadowsEnabled = false
@@ -128,10 +133,18 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
         }
     }
 
+    func setSpread(_ value: Int) {
+        guard spread != value else { return }
+        spread = value
+        guard isViewLoaded else { return }
+        pdfView.displayMode = value == 2 ? .twoUp : .singlePage
+        pdfView.autoScales = true
+    }
+
     func setCurrentPage(_ pageIndex: Int, animated: Bool) {
         guard hasLoadedDocument, let document else { return }
         let clampedIndex = min(max(pageIndex, 0), max(document.pageCount - 1, 0))
-        guard let page = document.page(at: clampedIndex) else { return }
+        guard let page = document.page(at: clampedIndex - clampedIndex % spread) else { return }
         guard pdfView.currentPage !== page else { return }
         pdfView.go(to: page)
         if animated {
@@ -152,7 +165,8 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
         guard index < document.pageCount else { return }
         Task { @MainActor [weak self] in
             guard self?.pdfView.currentPage === page else { return }
-            self?.onPageChange?(index)
+            guard let self else { return }
+            self.onPageChange?(index - index % self.spread)
         }
     }
 
@@ -168,10 +182,12 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
     }
 
     override func turnPage(by delta: Int) {
-        if delta < 0 {
-            pdfView.goToPreviousPage(nil)
-        } else {
-            pdfView.goToNextPage(nil)
-        }
+        guard let document, let page = pdfView.currentPage else { return }
+        let index = document.index(for: page)
+        guard index < document.pageCount else { return }
+        let target = (index / spread + delta) * spread
+        guard (0..<document.pageCount).contains(target) else { return }
+        setCurrentPage(target, animated: false)
+        onPageChange?(target)
     }
 }

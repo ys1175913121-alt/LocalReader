@@ -422,3 +422,12 @@
 "没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。" = "Aucun livre lisible. Vérifiez si les PDF sont endommagés ou protégés par un autre mot de passe.";
 "PDF 另设了打开密码" = "Le PDF nécessite un autre mot de passe";
 "PDF 损坏或没有页面" = "PDF endommagé ou vide";
+"查看目录" = "Voir le contenu";
+"正在读取目录…" = "Lecture du sommaire…";
+"已用 %@ 秒" = "%@ s écoulées";
+"取消解压" = "Annuler l’extraction";
+"选择一本书，仅解压所选分册。" = "Seul le livre choisi sera extrait.";
+"重新输入密码" = "Ressaisir le mot de passe";
+"从右向左" = "De droite à gauche";
+"清理漫画缓存" = "Vider le cache des BD";
+"仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。" = "Seules les pages en cache seront supprimées. Les fichiers, la bibliothèque et la progression seront conservés.";

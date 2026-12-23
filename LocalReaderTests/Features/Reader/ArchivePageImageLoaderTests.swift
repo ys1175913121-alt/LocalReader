@@ -107,3 +107,34 @@ extension ArchivePageImageLoaderTests {
         }
     }
 }
+
+extension ArchivePageImageLoaderTests {
+    func testCacheEvictsLeastRecentlyReadAcrossRestartsAndClearsOnlyItsDirectory() async throws {
+        let parent = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: parent) }
+        let root = parent.appendingPathComponent("ArchivePages")
+        let cache = ArchivePageCache(rootURL: root, limit: 12)
+        for name in ["old","cold","new"] {
+            let tmp = await cache.temporaryURL(for: name)
+            try Data(repeating: 0, count: 4).write(to: tmp)
+            let url = try await cache.promote(temporaryURL: tmp, for: name)
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: name == "new" ? 100 : 10)], ofItemAtPath: url.path)
+        }
+        _ = await cache.cachedURL(for: "old")
+        let reopened = ArchivePageCache(rootURL: root, limit: 12)
+        let tmp = await reopened.temporaryURL(for: "fourth")
+        try Data(repeating: 1, count: 4).write(to: tmp)
+        _ = try await reopened.promote(temporaryURL: tmp, for: "fourth")
+        let size = await reopened.usage()
+        XCTAssertEqual(size, 8)
+        let warm = await reopened.cachedURL(for: "old"), cold = await reopened.cachedURL(for: "cold")
+        XCTAssertNotNil(warm)
+        XCTAssertNil(cold)
+        let original = parent.appendingPathComponent("book.cbz")
+        try Data([1,2,3]).write(to: original)
+        try await reopened.removeAll()
+        let after = await reopened.usage()
+        XCTAssertEqual(after, 0)
+        XCTAssertEqual(try Data(contentsOf: original), Data([1,2,3]))
+    }
+}

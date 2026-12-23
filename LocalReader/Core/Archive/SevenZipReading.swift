@@ -24,6 +24,44 @@ enum SevenZipFailure: LocalizedError, Equatable {
     }
 }
 
+// Keep credentials only for the lifetime of this open archive. Reopen a
+// fresh decoder per selection, so aborting one extraction cannot poison the next.
+struct SevenZipCatalogue: Sendable {
+    struct Book: Identifiable, Sendable, Equatable {
+        let id: Int
+        let title: String
+        let isPDF: Bool
+        let bytes: UInt64
+        let entries: [Int]
+    }
+
+    let books: [Book]
+    fileprivate let source: SevenZipSource
+    fileprivate let password: String
+
+    func read(_ book: Book, isPrivate: Bool, progress: ArchiveProgress) async throws -> SevenZipBooks {
+        guard books.contains(book) else { throw SevenZipFailure.invalid }
+        return try await source.extractSelection(password: password, isPrivate: isPrivate,
+                                                 selection: book, progress: progress)
+    }
+}
+
+final class ArchiveProgress: DecoderDelegate, @unchecked Sendable {
+    let start = Date()
+    private let lock = NSLock()
+    private var value: Double?
+    private var active = false
+    var fraction: Double? { lock.withLock { value } }
+
+    func startExtraction() { lock.withLock { active = true } }
+    func decoder(decoder: PLzmaSDK.Decoder, path: String, progress: Double) {
+        lock.withLock {
+            guard active, progress.isFinite else { return }
+            value = min(1, max(value ?? 0, progress))
+        }
+    }
+}
+
 struct SevenZipSource: Identifiable, Sendable {
     let id = UUID()
     let first: URL
@@ -110,6 +148,14 @@ struct SevenZipSource: Identifiable, Sendable {
             if n == 1 {
                 guard let data = try handle.read(upToCount: 32), data.count == 32,
                       data.starts(with: [0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c]) else { throw SevenZipFailure.invalid }
+                // 7z signature header: CRC32 at bytes 8...11 covers the next 20 bytes.
+                let expected = data.withUnsafeBytes { UInt32(littleEndian: $0.loadUnaligned(fromByteOffset: 8, as: UInt32.self)) }
+                var crc = UInt32.max
+                for byte in data[12..<32] {
+                    crc ^= UInt32(byte)
+                    for _ in 0..<8 { crc = (crc >> 1) ^ (crc & 1 == 0 ? 0 : 0xedb88320) }
+                }
+                guard ~crc == expected else { throw SevenZipFailure.invalid }
                 for offset in [12, 20] {
                     let value = data.withUnsafeBytes { UInt64(littleEndian: $0.loadUnaligned(fromByteOffset: offset, as: UInt64.self)) }
                     guard value <= UInt64(Int64.max) - required else { throw SevenZipFailure.invalid }
@@ -129,19 +175,53 @@ struct SevenZipSource: Identifiable, Sendable {
         return try volumes().urls.count
     }
 
+    func preview(password: String) async throws -> SevenZipCatalogue {
+        try await withDecoder(password: password, progress: nil) { decoder, bytes in
+            let books = try index(decoder, bytes: bytes).books
+            return SevenZipCatalogue(books: books, source: self, password: password)
+        }
+    }
+
+    #if DEBUG
+    // The regression suite also verifies full-set error isolation.
     func open(password: String, isPrivate: Bool = false) async throws -> SevenZipBooks {
+        try await extractSelection(password: password, isPrivate: isPrivate, selection: nil, progress: ArchiveProgress())
+    }
+    #endif
+
+    fileprivate func extractSelection(password: String, isPrivate: Bool,
+                                       selection: SevenZipCatalogue.Book?, progress: ArchiveProgress) async throws -> SevenZipBooks {
+        try await withDecoder(password: password, progress: progress) { decoder, bytes in
+            let index = try index(decoder, bytes: bytes)
+            let entries: [Entry]
+            if let selection {
+                guard index.books.contains(selection) else { throw SevenZipFailure.invalid }
+                entries = selection.entries.map { index.entries[$0] }
+            } else {
+                entries = index.entries
+            }
+            return try extract(decoder, entries: entries, isPrivate: isPrivate, progress: progress)
+        }
+    }
+
+    private func withDecoder<T: Sendable>(password: String, progress: ArchiveProgress?,
+        body: (PLzmaSDK.Decoder, UInt64) throws -> T) async throws -> T {
         let scopes = grants.filter { $0.startAccessingSecurityScopedResource() }
         defer { scopes.forEach { $0.stopAccessingSecurityScopedResource() } }
         let set = try volumes()
         do {
             let streams = try set.urls.map { try InStream(path: PLzmaSDK.Path($0.path)) }
-            let decoder = try PLzmaSDK.Decoder(stream: InStream(streams: streams), fileType: .sevenZ)
+            let decoder = try PLzmaSDK.Decoder(stream: InStream(streams: streams), fileType: .sevenZ, delegate: progress)
             return try await withTaskCancellationHandler {
                 try Task.checkCancellation()
                 if !password.isEmpty { try decoder.setPassword(password) }
                 guard try decoder.open() else { throw SevenZipFailure.unlock }
-                return try extract(decoder, bytes: set.bytes, isPrivate: isPrivate)
+                let result = try body(decoder, set.bytes)
+                try Task.checkCancellation()
+                return result
             } onCancel: { try? decoder.abort() }
+        } catch where Task.isCancelled {
+            throw CancellationError()
         } catch is PLzmaSDK.Exception {
             try Task.checkCancellation()
             throw SevenZipFailure.unlock
@@ -152,13 +232,15 @@ struct SevenZipSource: Identifiable, Sendable {
         min(512 * 1024 * 1024, ProcessInfo.processInfo.physicalMemory / 24)
     }
 
-    private func extract(_ decoder: PLzmaSDK.Decoder, bytes: UInt64, isPrivate: Bool) throws -> SevenZipBooks {
+    private typealias Entry = (path: String, item: PLzmaSDK.Item, format: FileFormat)
+
+    private func index(_ decoder: PLzmaSDK.Decoder, bytes: UInt64) throws
+        -> (entries: [Entry], books: [SevenZipCatalogue.Book]) {
         let limits = ArchiveLimits.standard
         let count = try decoder.count()
         guard count <= limits.maximumEntryCount else { throw ArchiveIndexError.tooManyEntries }
-        var outputSize: UInt64 = 0
         var size: UInt64 = 0
-        var entries: [(path: String, item: PLzmaSDK.Item, format: FileFormat)] = []
+        var entries = [Entry]()
         for index in 0..<count {
             try Task.checkCancellation()
             let item = try decoder.item(at: index)
@@ -170,10 +252,37 @@ struct SevenZipSource: Identifiable, Sendable {
             guard !path.isMetadata, let format = FormatSniffer.knownFormat(forExtension: (path.value as NSString).pathExtension),
                   format == .pdf || format.isImage else { continue }
             if format.isImage && item.size > limits.maximumPageBytes { throw ArchiveIndexError.pageSizeLimit }
-            outputSize += item.size
             entries.append((path.value, item, format))
         }
         guard !entries.isEmpty else { throw SevenZipFailure.empty }
+        entries.sort {
+            let order = NaturalPathSort().compare($0.path, $1.path)
+            return order == .orderedSame ? $0.item.index < $1.item.index : order == .orderedAscending
+        }
+        var groups: [[Int]] = []
+        var folders: [String: Int] = [:]
+        for (i, entry) in entries.enumerated() {
+            try Task.checkCancellation()
+            if entry.format == .pdf { groups.append([i]); continue }
+            let parent = (entry.path as NSString).deletingLastPathComponent
+            if let position = folders[parent] { groups[position].append(i) }
+            else { folders[parent] = groups.count; groups.append([i]) }
+        }
+        let books = groups.map { indices -> SevenZipCatalogue.Book in
+            let firstIndex = indices[0]
+            let entry = entries[firstIndex]
+            let pdf = entry.format == .pdf
+            let path = entry.path as NSString
+            let title = pdf ? path.deletingPathExtension : path.deletingLastPathComponent
+            return .init(id: firstIndex, title: title.isEmpty ? first.lastPathComponent : title,
+                         isPDF: pdf, bytes: indices.reduce(0) { $0 + entries[$1].item.size }, entries: indices)
+        }
+        return (entries, books)
+    }
+
+    private func extract(_ decoder: PLzmaSDK.Decoder, entries: [Entry],
+                         isPrivate: Bool, progress: ArchiveProgress) throws -> SevenZipBooks {
+        let outputSize = entries.reduce(UInt64(0)) { $0 + $1.item.size }
         // Private streams never get a filesystem destination. Allow for the
         // decoder's buffers and the copy retained by the reader at peak usage.
         let cache: TemporaryArchiveDirectory?
@@ -189,8 +298,7 @@ struct SevenZipSource: Identifiable, Sendable {
             cache = directory
         }
         let root = cache?.url ?? URL(string: "reader-memory://session/")!
-        entries.sort { NaturalPathSort().compare($0.path, $1.path) == .orderedAscending }
-        let outputs = try ItemOutStreamArray(capacity: count)
+        let outputs = try ItemOutStreamArray(capacity: PLzmaSDK.Size(entries.count))
         var books: [(String, URL)] = []
         var folders = [String: URL]()
         var expected: [(URL, UInt64, OutStream?)] = []
@@ -215,6 +323,8 @@ struct SevenZipSource: Identifiable, Sendable {
             try outputs.add(item: entry.item, stream: stream)
             expected.append((target, entry.item.size, isPrivate ? stream : nil))
         }
+        try Task.checkCancellation()
+        progress.startExtraction()
         guard try decoder.extract(itemsToStreams: outputs) else { throw SevenZipFailure.unlock }
         var memory = [URL: Data]()
         var pages = [URL: [URL]]()

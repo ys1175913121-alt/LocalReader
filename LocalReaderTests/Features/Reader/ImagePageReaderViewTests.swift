@@ -239,3 +239,29 @@ final class ImagePageReaderViewTests: XCTestCase {
         XCTAssertFalse(scrollView.panGestureRecognizer.isEnabled)
     }
 }
+
+extension ImagePageReaderViewTests {
+    func testMangaReverseSpreadsAreSymmetricAndKeepOddLastPage() {
+        let p = ReaderPagination(pageCount: 5, pagesPerSpread: 2)
+        XCTAssertEqual(p.mappedSpread(0, reversed: true), 2)
+        XCTAssertEqual(p.pageIndices(forSpread: p.mappedSpread(0, reversed: true)), [4])
+        for index in 0..<p.spreadCount {
+            let offset = p.mappedSpread(index, reversed: true)
+            XCTAssertEqual(index, p.mappedSpread(offset, reversed: true))
+        }
+        XCTAssertEqual(ReaderLayoutPolicy.scrollDirection(containerSize: .zero, idiom: .phone,
+                                                         mode: .rightToLeft), .horizontal)
+    }
+
+    func testDoubleTapZoomAndRestore() throws {
+        let cell = ZoomableImagePageCell(frame: CGRect(x: 0, y: 0, width: 360, height: 500))
+        let scroll = try XCTUnwrap(cell.contentView.subviews.compactMap { $0 as? UIScrollView }.first)
+        let image = try XCTUnwrap(scroll.subviews.compactMap { $0 as? UIImageView }.first)
+        cell.layoutIfNeeded()
+        image.image = UIImage(systemName: "book")
+        cell.toggleZoom(at: CGPoint(x: 100, y: 200), animated: false)
+        XCTAssertEqual(scroll.zoomScale, 2.5, accuracy: 0.01)
+        cell.toggleZoom(at: CGPoint(x: 200, y: 100), animated: false)
+        XCTAssertEqual(scroll.zoomScale, 1)
+    }
+}

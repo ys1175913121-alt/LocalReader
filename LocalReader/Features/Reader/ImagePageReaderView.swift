@@ -22,6 +22,7 @@ struct ReaderView: View {
     @State private var jumpText = ""
     @State private var isScrubbing = false
     @AppStorage("reader.pageMode") private var pageMode = ReaderPageMode.automatic
+    @AppStorage("reader.pdfPageMode") private var pdfMode = ReaderPageMode.automatic
     @AppStorage("reader.scrollDirection") private var direction = ReaderScrollDirection.automatic
     @AppStorage("reader.autoPageTurnInterval") private var interval = 5.0
 
@@ -43,6 +44,8 @@ struct ReaderView: View {
     }
 
     private var isPDF: Bool { session.content.isPDF }
+    private var activeMode: ReaderPageMode { isPDF ? pdfMode : pageMode }
+    private var rtl: Bool { !isPDF && !isText && direction == .rightToLeft }
     private var isText: Bool { session.content.book != nil }
     private var prefix: String { isPDF ? "pdf" : isText ? "text" : "reader" }
     private var progress: ReadingProgress? {
@@ -51,16 +54,16 @@ struct ReaderView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let spread = isPDF || isText ? 1 : ReaderLayoutPolicy.pagesPerSpread(
+            let spread = isText ? 1 : ReaderLayoutPolicy.pagesPerSpread(
                 containerSize: geometry.size,
                 idiom: UIDevice.current.userInterfaceIdiom,
-                mode: pageMode
+                mode: activeMode
             )
             let pages = ReaderPagination(pageCount: pageCount, pagesPerSpread: spread)
             let position = pages.spreadIndex(containingPage: currentPageIndex)
             let canAdvance = position + 1 < pages.spreadCount
             ZStack {
-                if isText { document } else { document.ignoresSafeArea() }
+                if isText { document(spread: 1) } else { document(spread: spread).ignoresSafeArea() }
                 if let documentError {
                     ContentUnavailableView {
                         Label(isText ? L10n.text("无法打开文字书") : L10n.text("无法打开 PDF"), systemImage: "doc.richtext")
@@ -139,14 +142,14 @@ struct ReaderView: View {
         }
     }
 
-    @ViewBuilder private var document: some View {
+    @ViewBuilder private func document(spread: Int) -> some View {
         if let book = session.content.book {
             TextPageView(book: book, fontSize: textSize, index: $currentPageIndex,
                          pageCount: $pageCount, chapters: $chapters, toggle: toggleChrome,
                          fullScreen: fullScreenChanged, onError: { documentError = $0 })
         } else if isPDF {
             PDFDocumentView(
-                url: session.sourceURL, embeddedPDF: session.embeddedPDF, initialPageIndex: session.initialPageIndex,
+                url: session.sourceURL, embeddedPDF: session.embeddedPDF, spread: spread, initialPageIndex: session.initialPageIndex,
                 currentPageIndex: $currentPageIndex, pageCount: $pageCount,
                 onError: { documentError = $0 }, onToggleChrome: toggleChrome,
                 onFullScreenChange: fullScreenChanged
@@ -216,17 +219,19 @@ struct ReaderView: View {
                     }
                 } label: { icon("textformat.size") }
                 .accessibilityLabel("正文字号")
-            } else if !isPDF {
+            } else {
                 Menu {
                     ForEach(ReaderPageMode.allCases) { mode in
-                        Button(mode.title, systemImage: mode == pageMode ? "checkmark" : mode.symbolName) {
-                            pageMode = mode
+                        Button(mode.title, systemImage: mode == activeMode ? "checkmark" : mode.symbolName) {
+                            if isPDF { pdfMode = mode } else { pageMode = mode }
                         }
                     }
-                } label: { icon(pageMode == .automatic ? "book" : pageMode.symbolName) }
-                .accessibilityLabel(L10n.text("页面模式：%@", pageMode.title))
+                } label: { icon(activeMode == .automatic ? "book" : activeMode.symbolName) }
+                .accessibilityLabel(L10n.text("页面模式：%@", activeMode.title))
                 .accessibilityIdentifier("reader-page-mode-menu")
 
+            }
+            if !isPDF && !isText {
                 Menu {
                     ForEach(ReaderScrollDirection.allCases) { option in
                         Button(option.title, systemImage: option == direction ? "checkmark" : option.symbolName) {
@@ -249,7 +254,7 @@ struct ReaderView: View {
             HStack(spacing: 4) {
                 Button {
                     currentPageIndex = pages.leadingPageIndex(forSpread: position - 1)
-                } label: { icon("chevron.left") }
+                } label: { icon(rtl ? "chevron.right" : "chevron.left") }
                 .disabled(position == 0)
                 .accessibilityLabel("上一页")
                 .accessibilityIdentifier("\(prefix)-previous-page")
@@ -263,11 +268,12 @@ struct ReaderView: View {
                 .accessibilityIdentifier("\(prefix)-page-slider")
                 Button {
                     currentPageIndex = pages.leadingPageIndex(forSpread: position + 1)
-                } label: { icon("chevron.right") }
+                } label: { icon(rtl ? "chevron.left" : "chevron.right") }
                 .disabled(position + 1 >= pages.spreadCount)
                 .accessibilityLabel("下一页")
                 .accessibilityIdentifier("\(prefix)-next-page")
             }
+            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
             HStack(spacing: 4) {
                 Text(progress.pageLabel)
                     .font(.subheadline.monospacedDigit())

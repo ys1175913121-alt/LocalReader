@@ -210,3 +210,66 @@ extension SevenZipReadingTests {
         XCTAssertEqual(tempContents(), before)
     }
 }
+
+extension SevenZipReadingTests {
+    func testPreviewExtractsOnlySelectedBookAndToleratesDamagedSibling() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("set.7z")
+        let key = UUID().uuidString
+        let good = try Data(contentsOf: SampleBook.moon.url)
+        let png = dir.appendingPathComponent("page.png")
+        try writeTestPNG(to: png)
+        let bytes = try Data(contentsOf: png)
+        try archive([("bad.pdf",Data("bad".utf8)), ("good.pdf",good), ("comic/2.png",bytes),
+                     ("comic/1.png",bytes)], key: key).write(to: url)
+        let source = SevenZipSource(first: url, grants: [url])
+        let list = try await source.preview(password: key)
+        XCTAssertEqual(list.books.map(\.title), ["bad","comic","good"])
+        XCTAssertEqual(list.books.map(\.entries.count), [1,2,1])
+        do {
+            _ = try await list.read(list.books[0], isPrivate: false, progress: ArchiveProgress())
+            XCTFail("Unreadable PDF")
+        } catch { XCTAssertEqual(error as? SevenZipFailure, .damagedPDF) }
+        let meter = ArchiveProgress()
+        let pdf = try await list.read(list.books[2], isPrivate: false, progress: meter)
+        XCTAssertEqual(pdf.sessions.count, 1)
+        XCTAssertTrue(try Data(contentsOf: pdf.sessions[0].sourceURL) == good)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: XCTUnwrap(pdf.directory).url.path).count, 1)
+        XCTAssertGreaterThan(try XCTUnwrap(meter.fraction), 0)
+        let comic = try await list.read(list.books[1], isPrivate: true, progress: ArchiveProgress())
+        XCTAssertNil(comic.directory)
+        XCTAssertEqual(comic.images.count, 2)
+        XCTAssertEqual(comic.sessions.first?.item.totalPages, 2)
+        XCTAssertEqual(comic.sessions.count, 1)
+    }
+
+    func testDamagedStartHeaderRejectedBeforeLengthCheck() throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("book.7z.001")
+        var bytes = try archive([("sample.pdf", Data(contentsOf: SampleBook.rain.url))], key: UUID().uuidString)
+        bytes[12] ^= 0x01
+        try bytes.write(to: file)
+        let source = try XCTUnwrap(SevenZipSource.parts([file]))
+        XCTAssertThrowsError(try source.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .invalid) }
+    }
+
+    func testCancelledSelectionCanRetryWithoutReenteringPassword() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("set.7z")
+        let key = UUID().uuidString
+        try archive([("sample.pdf", Data(contentsOf: SampleBook.rain.url))], key: key).write(to: file)
+        let list = try await SevenZipSource(first: file, grants: [file]).preview(password: key)
+        let book = try XCTUnwrap(list.books.first)
+        let cancelled = Task {
+            try await list.read(book, isPrivate: false, progress: ArchiveProgress())
+        }
+        cancelled.cancel()
+        do { _ = try await cancelled.value; XCTFail("cancel ignored") }
+        catch { XCTAssertTrue(error is CancellationError) }
+        let retry = try await list.read(book, isPrivate: true, progress: ArchiveProgress())
+        XCTAssertEqual(retry.sessions.count, 1)
+    }
+}

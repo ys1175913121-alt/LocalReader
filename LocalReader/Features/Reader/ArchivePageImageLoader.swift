@@ -22,38 +22,101 @@ enum ArchivePageLoadingError: LocalizedError, Equatable, Sendable {
 }
 
 actor ArchivePageCache {
+    static let shared = ArchivePageCache()
+    static let defaultLimit: Int64 = 512 * 1024 * 1024
     private let rootURL: URL
+    private let limit: Int64
+    private var entries: [String: (bytes: Int64, lastRead: Date)] = [:]
+    private var total: Int64 = 0
+    private var loaded = false
 
-    init(rootURL: URL = ArchivePageCache.defaultRootURL()) {
+    init(rootURL: URL = ArchivePageCache.defaultRootURL(), limit: Int64 = ArchivePageCache.defaultLimit) {
         self.rootURL = rootURL
-        try? FileManager.default.createDirectory(
-            at: rootURL,
-            withIntermediateDirectories: true
-        )
+        self.limit = max(0, limit)
+    }
+
+    private func loadIfNeeded() {
+        let manager = FileManager.default
+        try? manager.createDirectory(at: rootURL, withIntermediateDirectories: true)
+        guard !loaded else { return }
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey, .isSymbolicLinkKey]
+        guard let files = try? manager.contentsOfDirectory(at: rootURL, includingPropertiesForKeys: Array(keys)) else { return }
+        for file in files {
+            guard let attrs = try? file.resourceValues(forKeys: keys), attrs.isRegularFile == true,
+                  attrs.isSymbolicLink != true, let bytes = attrs.fileSize else { continue }
+            if file.pathExtension == "tmp" {
+                try? manager.removeItem(at: file)
+                continue
+            }
+            entries[file.lastPathComponent] = (Int64(bytes), attrs.contentModificationDate ?? .distantPast)
+            total += Int64(bytes)
+        }
+        loaded = true
+        trim()
+    }
+
+    private func trim(keeping key: String? = nil) {
+        guard total > limit else { return }
+        // Keep some headroom rather than sorting the index on every page turn.
+        for (candidate, entry) in entries.sorted(by: { $0.value.lastRead < $1.value.lastRead }) {
+            if total <= limit * 3 / 4 { break }
+            if candidate == key { continue }
+            let url = rootURL.appendingPathComponent(candidate)
+            do {
+                if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+                entries[candidate] = nil
+                total -= entry.bytes
+            } catch { continue }
+        }
+    }
+
+    func usage() -> Int64 {
+        loadIfNeeded()
+        return total
     }
 
     func cachedURL(for key: String) -> URL? {
-        let url = rootURL.appendingPathComponent(key, isDirectory: false)
-        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+        loadIfNeeded()
+        let url = rootURL.appendingPathComponent(key)
+        guard let entry = entries[key] else { return nil }
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            entries[key] = nil
+            total -= entry.bytes
+            return nil
+        }
+        let now = Date()
+        entries[key] = (entry.bytes, now)
+        try? FileManager.default.setAttributes([.modificationDate: now], ofItemAtPath: url.path)
+        return url
     }
 
     func temporaryURL(for key: String) -> URL {
-        rootURL.appendingPathComponent(".\(key).\(UUID().uuidString).tmp")
+        loadIfNeeded()
+        return rootURL.appendingPathComponent(".\(key).\(UUID().uuidString).tmp")
     }
 
     func promote(temporaryURL: URL, for key: String) throws -> URL {
-        let destination = rootURL.appendingPathComponent(key, isDirectory: false)
-        try? FileManager.default.removeItem(at: destination)
+        loadIfNeeded()
+        let destination = rootURL.appendingPathComponent(key)
+        let bytes = Int64(try temporaryURL.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0)
+        guard bytes <= limit else { throw ArchivePageLoadingError.unreadableEntry }
+        if FileManager.default.fileExists(atPath: destination.path) {
+            try FileManager.default.removeItem(at: destination)
+        }
         try FileManager.default.moveItem(at: temporaryURL, to: destination)
+        total += bytes - (entries[key]?.bytes ?? 0)
+        entries[key] = (bytes, Date())
+        trim(keeping: key)
         return destination
     }
 
-    func removeAll() {
-        try? FileManager.default.removeItem(at: rootURL)
-        try? FileManager.default.createDirectory(
-            at: rootURL,
-            withIntermediateDirectories: true
-        )
+    func removeAll() throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: rootURL.path) { try manager.removeItem(at: rootURL) }
+        entries.removeAll()
+        total = 0
+        loaded = true
+        try manager.createDirectory(at: rootURL, withIntermediateDirectories: true)
     }
 
     private static func defaultRootURL() -> URL {
@@ -76,7 +139,7 @@ struct ArchivePageImageLoader: ImagePageLoading, Sendable {
     init(
         archiveReader: any ArchiveReading = ComicArchiveReader(),
         securityScope: SecurityScope = .system,
-        cache: ArchivePageCache? = ArchivePageCache()
+        cache: ArchivePageCache? = ArchivePageCache.shared
     ) {
         self.archiveReader = archiveReader
         self.securityScope = securityScope

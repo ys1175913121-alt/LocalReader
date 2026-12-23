@@ -35,6 +35,7 @@ struct SettingsView: View {
                 }
                 Section("本地存储") {
                     LabeledContent("内容位置", value: L10n.text("本机文件"))
+                    CacheSettingsRow()
                     Text(L10n.text("storage.summary"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
@@ -156,5 +157,44 @@ private struct LanguageSettingsView: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("language-" + language.rawValue)
+    }
+}
+
+
+private struct CacheSettingsRow: View {
+    @State private var size: Int64?
+    @State private var confirming = false
+    @State private var clearing = false
+    @State private var failed = false
+
+    var body: some View {
+        Button {
+            confirming = true
+        } label: {
+            HStack {
+                Label("清理漫画缓存", systemImage: "trash")
+                Spacer()
+                if let size, !clearing {
+                    Text(size.formatted(.byteCount(style: .file))).foregroundStyle(.secondary)
+                } else { ProgressView() }
+            }
+        }
+        .accessibilityIdentifier("settings-clear-cache")
+        .disabled(clearing || (size ?? 0) == 0)
+        .task { size = await ArchivePageCache.shared.usage() }
+        .confirmationDialog("清理漫画缓存", isPresented: $confirming, titleVisibility: .visible) {
+            Button("清理漫画缓存", role: .destructive) {
+                clearing = true
+                Task {
+                    do { try await ArchivePageCache.shared.removeAll() }
+                    catch { failed = true }
+                    size = await ArchivePageCache.shared.usage()
+                    clearing = false
+                }
+            }
+        } message: {
+            Text("仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。")
+        }
+        .alert("操作失败", isPresented: $failed) { Button("好") {} }
     }
 }

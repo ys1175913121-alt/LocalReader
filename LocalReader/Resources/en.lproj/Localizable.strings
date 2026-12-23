@@ -422,3 +422,12 @@
 "没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。" = "No readable books. Check for damaged or separately locked PDFs.";
 "PDF 另设了打开密码" = "PDF requires a separate password";
 "PDF 损坏或没有页面" = "Damaged or empty PDF";
+"查看目录" = "View contents";
+"正在读取目录…" = "Reading contents…";
+"已用 %@ 秒" = "%@ s elapsed";
+"取消解压" = "Cancel extraction";
+"选择一本书，仅解压所选分册。" = "Only the book you choose will be extracted.";
+"重新输入密码" = "Re-enter password";
+"从右向左" = "Right to left";
+"清理漫画缓存" = "Clear comic cache";
+"仅删除已缓存的漫画页面，保留原文件、书架和阅读进度。" = "Only cached comic pages will be removed. Your files, library and progress will be kept.";
