@@ -14,6 +14,7 @@ struct ArchiveEntryDescriptor: Equatable, Sendable {
     let kind: ArchiveEntryKind
     // A solid archive must not be re-opened once per entry when building its index.
     var indexByName = false
+    var encrypted = false
 }
 
 protocol ArchiveReading: Sendable {

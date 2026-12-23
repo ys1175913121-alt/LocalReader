@@ -26,6 +26,62 @@ final class SevenZipReadingTests: XCTestCase {
 
     // RAR5 solid archives containing only two generated 1×1 PNGs. The test
     // input is reproduced from the PNG signature and first chunk length.
+    @MainActor
+    func testSplitArchiveImportsAllBooksWithoutOpeningOrDuplicatingThem() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let image = dir.appendingPathComponent("page.png")
+        try writeTestPNG(to: image)
+        let png = try Data(contentsOf: image)
+        let input = UUID().uuidString
+        let entries = (1...49).map { ("卷\($0)/1.png", png) }
+        let bytes = try archive(entries + [("卷1/2.png", png), ("guide.pdf", Data(contentsOf: SampleBook.moon.url))],
+                                key: input, headers: false)
+        for i in 0...1 {
+            let url = dir.appendingPathComponent(i == 0 ? "books.7z.001" : "books.7z.002")
+            try bytes[i * bytes.count / 2..<(i + 1) * bytes.count / 2].write(to: url)
+        }
+        let source = try XCTUnwrap(SevenZipSource.folder(dir, matching: "books.7z.001"))
+        let repository = GRDBShelfRepository(database: try .inMemory())
+        let shelf = LibraryStore(repository: repository)
+        let otherWindow = LibraryStore(repository: repository)
+        do {
+            _ = try await shelf.importArchive(source, password: UUID().uuidString, progress: ArchiveProgress())
+            XCTFail("Unverified archive imported")
+        } catch { XCTAssertEqual(error as? SevenZipFailure, .unlock) }
+        try await shelf.load()
+        XCTAssertTrue(shelf.items.isEmpty)
+        let list = try await shelf.importArchive(source, password: input, progress: ArchiveProgress())
+        XCTAssertEqual(list.books.count, 50)
+        XCTAssertEqual(shelf.items.count, 50)
+        XCTAssertTrue(shelf.items.allSatisfy { $0.readingProgress == nil && $0.lastOpenedAt == nil })
+        let first = try XCTUnwrap(shelf.items.first { $0.displayName == "卷1" })
+        XCTAssertEqual(first.totalPages, 2)
+        let pdf = try XCTUnwrap(shelf.items.first { $0.format == .pdf })
+        XCTAssertNil(pdf.totalPages)
+        try await shelf.rename(itemID: first.id, to: "已改名")
+        shelf.recordReading(itemID: pdf.id, progress: try XCTUnwrap(ReadingProgress(pageIndex: 2, pageCount: 5)))
+        await shelf.flushReadingProgress()
+        _ = try await otherWindow.importArchive(source, password: input, progress: ArchiveProgress())
+        XCTAssertEqual(otherWindow.items.count, 50)
+        XCTAssertEqual(otherWindow.items.first { $0.id == first.id }?.displayName, "已改名")
+        XCTAssertEqual(otherWindow.items.first { $0.id == pdf.id }?.readingProgress?.pageIndex, 2)
+        XCTAssertEqual(otherWindow.items.first { $0.id == pdf.id }?.totalPages, 5)
+        try await otherWindow.remove(itemIDs: [pdf.id])
+        let link = try XCTUnwrap(first.archiveLink)
+        let saved = try await link.resolve().preview(password: input)
+        XCTAssertTrue(saved.books.contains(where: link.matches))
+        try await shelf.load()
+        XCTAssertEqual(shelf.items.count, 49)
+        let separate = LibraryStore(repository: GRDBShelfRepository(database: try .inMemory()))
+        _ = try await separate.importArchive(source, password: input, progress: ArchiveProgress())
+        XCTAssertEqual(separate.items.count, 50)
+        XCTAssertTrue(separate.items.allSatisfy { $0.readingProgress == nil })
+        try await shelf.load()
+        XCTAssertEqual(shelf.items.count, 49)
+    }
+
+    @MainActor
     func testEncryptedRAR5HeadersAndContents() async throws {
         let dir = try folder()
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -62,7 +118,15 @@ final class SevenZipReadingTests: XCTestCase {
                 _ = try await preview.read(first, isPrivate: true, progress: ArchiveProgress())
                 XCTFail("Unexpected unlock")
             } catch { XCTAssertEqual(error as? SevenZipFailure, .unlock) }
-            let list = try await source.preview(password: input)
+            let shelf = LibraryStore(repository: GRDBShelfRepository(database: try .inMemory()))
+            do {
+                _ = try await shelf.importArchive(source, password: UUID().uuidString, progress: ArchiveProgress())
+                XCTFail("Wrong password accepted for import")
+            } catch { XCTAssertEqual(error as? SevenZipFailure, .unlock) }
+            try await shelf.load()
+            XCTAssertTrue(shelf.items.isEmpty)
+            let list = try await shelf.importArchive(source, password: input, progress: ArchiveProgress())
+            XCTAssertEqual(shelf.items.count, 1)
             XCTAssertEqual(list.books.count, 1)
             let book = try XCTUnwrap(list.books.first)
             XCTAssertTrue(book.title.contains("卷二"))
@@ -376,7 +440,9 @@ extension SevenZipReadingTests {
         let book = try XCTUnwrap(list.books.last)
         let repo = GRDBShelfRepository(database: try .inMemory())
         let store = LibraryStore(repository: repo)
-        let saved = try await store.pinArchive(source, book: book, pages: 5)
+        _ = try await store.importArchive(source, password: key, progress: ArchiveProgress())
+        XCTAssertEqual(store.items.count, 2)
+        let saved = try XCTUnwrap(store.items.first { $0.displayName == book.title })
         XCTAssertEqual(saved.format, .pdf)
         XCTAssertNil(saved.bookmarkData.range(of: Data(key.utf8)))
         let link = try XCTUnwrap(saved.archiveLink)

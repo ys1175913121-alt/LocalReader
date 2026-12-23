@@ -43,7 +43,8 @@ struct ArchiveShelfLink: Codable, Sendable {
         guard !urls.isEmpty, direct || urls.first?.standardizedFileURL.path == source.first.deletingLastPathComponent().standardizedFileURL.path
         else { throw SevenZipFailure.invalid }
         let data = try urls.map { url in
-            try SecurityScope.system.withAccess(to: url) { try coder.encode(url: $0) }
+            try Task.checkCancellation()
+            return try SecurityScope.system.withAccess(to: url) { try coder.encode(url: $0) }
         }
         return Self(bookmarks: data, child: direct ? nil : source.first.lastPathComponent,
                     lastPart: source.lastKnownPart, title: title, isPDF: isPDF, pages: pages, memberID: memberID)
@@ -53,15 +54,35 @@ struct ArchiveShelfLink: Codable, Sendable {
                         coder: any BookmarkCoding = SystemBookmarkCoder()) throws -> ImportedShelfContent {
         let link = try Self(bookmarks: [], child: nil, lastPart: 0, title: book.title,
                             isPDF: book.isPDF, pages: pages, memberID: book.id).rebound(to: input, coder: coder)
-        let data = try link.encode()
+        return try link.content(source: input, book: book, createdAt: .now)
+    }
+
+    // Resolve the grants once for the whole archive, including multi-volume sets.
+    static func contents(source: SevenZipSource, books: [SevenZipCatalogue.Book]) async throws -> [ImportedShelfContent] {
+        guard let first = books.first else { throw SevenZipFailure.empty }
+        let base = try Self(bookmarks: [], child: nil, lastPart: 0, title: first.title,
+                            isPDF: first.isPDF, pages: 0, memberID: first.id).rebound(to: source)
+        let now = Date.now
+        return try books.map { book in
+            try Task.checkCancellation()
+            let link = Self(bookmarks: base.bookmarks, child: base.child, lastPart: base.lastPart,
+                            title: book.title, isPDF: book.isPDF, pages: book.isPDF ? 0 : book.entries.count,
+                            memberID: book.id)
+            return try link.content(source: source, book: book, createdAt: now)
+        }
+    }
+
+    private func content(source input: SevenZipSource, book: SevenZipCatalogue.Book,
+                         createdAt: Date) throws -> ImportedShelfContent {
+        let data = try encode()
         let id = UUID(), sourceID = UUID()
-        let fingerprint = key(input.first, book: book)
+        let fingerprint = Self.key(input.first, book: book)
         let name = input.first.lastPathComponent
         let item = ShelfItem(id: id, bookmarkData: data, originalFileName: name,
                              displayName: book.title, fileFingerprint: fingerprint,
                              format: book.isPDF ? .pdf : (input.isZIP ? .zip : input.isRAR ? .rar : .sevenZip), sourceKind: .archive,
                              readerKind: book.isPDF ? .pdf : .imagePages, activeSourceID: sourceID,
-                             status: .available, createdAt: .now)
+                             status: .available, createdAt: createdAt)
         let source = ContentSource(id: sourceID, shelfItemID: id, kind: .archive,
             bookmarkData: data, secretReference: nil, displayLocation: name + "/" + book.title,
             managedRelativePath: nil, relativeOutputPath: nil, archiveAccessMode: .direct,

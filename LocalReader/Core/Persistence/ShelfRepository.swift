@@ -22,6 +22,7 @@ protocol ShelfRepository: Sendable {
     func save(folder: ShelfFolder, adding: Set<UUID>, removing: Set<UUID>) async throws
     func deleteFolder(id: UUID) async throws
     func save(importedContent: ImportedShelfContent) async throws
+    func insertArchiveBooks(_ books: [ImportedShelfContent]) async throws
     func saveDirectoryBooks(_ books: [ImportedShelfContent], replacing: UUID?) async throws
     func saveRelocation(item: ShelfItem, source: ContentSource) async throws
     func saveManagedMutation(
@@ -188,6 +189,23 @@ struct GRDBShelfRepository: ShelfRepository {
         for page in manifest.pages {
             if page.pageIndex.isMultiple(of: 256) { try Task.checkCancellation() }
             try PageRecordRow(page).insert(db)
+        }
+    }
+
+    func insertArchiveBooks(_ books: [ImportedShelfContent]) async throws {
+        try Task.checkCancellation()
+        try await database.write { db in
+            // Check in the same transaction as the inserts. Two windows may
+            // have loaded the same shelf before either started importing.
+            var existing = Set(try String.fetchAll(db, sql: "SELECT fileFingerprint FROM shelfItem WHERE fileFingerprint LIKE 'archive:%'"))
+            for book in books {
+                try Task.checkCancellation()
+                try Self.validate(book)
+                guard existing.insert(book.item.fileFingerprint).inserted else { continue }
+                try ShelfItemRecord(book.item).insert(db)
+                try Self.writeSource(book, in: db)
+            }
+            try Task.checkCancellation()
         }
     }
 
@@ -370,7 +388,11 @@ struct GRDBShelfRepository: ShelfRepository {
         var item = try ShelfItemRecord(row: row).domain()
         item.directoryPath = row["directoryPath"]
         item.coverRevision = row["coverRevision"]
-        item.totalPages = item.archiveLink?.pages ?? row["totalPages"]
+        if let link = item.archiveLink {
+            item.totalPages = link.pages > 0 ? link.pages : item.readingProgress?.pageCount
+        } else {
+            item.totalPages = row["totalPages"]
+        }
         item.characterCount = row["characterCount"]
         if let pages = item.totalPages, let progress = item.readingProgress {
             item.readingProgress = ReadingProgress(pageIndex: progress.pageIndex, pageCount: pages)

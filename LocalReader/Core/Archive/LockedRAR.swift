@@ -8,6 +8,7 @@ final class LockedRAR {
     private let progress: ArchiveProgress?
     private var remaining = 0
     private var output = Data()
+    private var verifying = false
 
     init(password: String, progress: ArchiveProgress? = nil) {
         self.password = password
@@ -26,8 +27,9 @@ final class LockedRAR {
             destination[password.unicodeScalars.count] = 0
         case UCM_PROCESSDATA.rawValue:
             guard count >= 0, count <= remaining else { return -1 }
-            output.append(buffer.assumingMemoryBound(to: UInt8.self), count: count)
             remaining -= count
+            if verifying { return 1 }
+            output.append(buffer.assumingMemoryBound(to: UInt8.self), count: count)
             progress?.report(Double(output.count) / Double(max(1, output.count + remaining)))
         default:
             // Never follow another volume or approve a larger dictionary.
@@ -38,6 +40,12 @@ final class LockedRAR {
 
     func entries(in url: URL) throws -> [ArchiveEntryDescriptor] {
         try scan(url, selected: nil)
+    }
+
+    func verify(in url: URL, member: ArchiveEntryDescriptor) throws {
+        verifying = true
+        defer { verifying = false }
+        _ = try scan(url, selected: member)
     }
 
     func data(in url: URL, for member: ArchiveEntryDescriptor) throws -> Data {
@@ -110,7 +118,8 @@ final class LockedRAR {
                 guard names.insert(path.value).inserted else { throw SevenZipFailure.invalid }
                 if format.isImage && size > limits.maximumPageBytes { throw ArchiveIndexError.pageSizeLimit }
                 let entry = ArchiveEntryDescriptor(path: path.value, compressedSize: Int64(packed),
-                                                   uncompressedSize: Int64(size), checksum: header.FileCRC, kind: .file)
+                                                   uncompressedSize: Int64(size), checksum: header.FileCRC, kind: .file,
+                                                   encrypted: header.Flags & UInt32(RHDF_ENCRYPTED) != 0)
                 if let selected, selected.path == entry.path {
                     guard entry == selected else { throw SevenZipFailure.invalid }
                     remaining = Int(size)

@@ -9,13 +9,21 @@ struct PagedArchive: Sendable {
     private let entries: [ArchiveEntryDescriptor]
     let books: [SevenZipCatalogue.Book]
 
-    init(source: SevenZipSource, password: String) throws {
+    init(source: SevenZipSource, password: String, verifyForImport: Bool) throws {
         url = source.first
         isRAR = source.isRAR
         self.password = password
         let members = try SecurityScope.system.withAccess(to: source.first) { url in
-            if source.isRAR { return try LockedRAR(password: password).entries(in: url) }
-            let reader = try ComicCursor(url: url, zip: true)
+            if source.isRAR {
+                let reader = LockedRAR(password: password)
+                let entries = try reader.entries(in: url)
+                if verifyForImport, let probe = entries.first(where: { $0.encrypted && $0.uncompressedSize > 0 }) {
+                    try reader.verify(in: url, member: probe)
+                }
+                return entries
+            }
+            let reader = try ComicCursor(url: url, zip: true, password: password)
+            var needsVerification = verifyForImport
             var result = [ArchiveEntryDescriptor]()
             var names = Set<String>()
             while let entry = try reader.next() {
@@ -23,6 +31,10 @@ struct PagedArchive: Sendable {
                       let type = FormatSniffer.knownFormat(forExtension: (entry.path as NSString).pathExtension),
                       type.isImage || type == .pdf else { continue }
                 guard names.insert(entry.path).inserted else { throw SevenZipFailure.invalid }
+                if needsVerification, entry.encrypted, entry.uncompressedSize > 0 {
+                    try reader.consume(entry) { _ in }
+                    needsVerification = false
+                }
                 result.append(entry)
             }
             guard !result.isEmpty else { throw SevenZipFailure.empty }

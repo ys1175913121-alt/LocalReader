@@ -215,14 +215,23 @@ struct SevenZipSource: Identifiable, Sendable {
         return try volumes().urls.count
     }
 
-    func preview(password: String) async throws -> SevenZipCatalogue {
+    func preview(password: String, verifyingImport progress: ArchiveProgress? = nil) async throws -> SevenZipCatalogue {
         if isZIP || isRAR {
-            let archive = try PagedArchive(source: self, password: password)
+            let archive = try PagedArchive(source: self, password: password, verifyForImport: progress != nil)
             return SevenZipCatalogue(books: archive.books, source: self, password: password, paged: archive)
         }
-        return try await withDecoder(password: password, progress: nil) { decoder, bytes in
-            let books = try index(decoder, bytes: bytes).books
-            return SevenZipCatalogue(books: books, source: self, password: password)
+        return try await withDecoder(password: password, progress: progress) { decoder, bytes in
+            let catalogue = try index(decoder, bytes: bytes)
+            // An unencrypted table of contents does not prove that the password
+            // works. Test one encrypted member without writing out the collection.
+            if let progress, let probe = catalogue.entries.filter({ $0.item.encrypted && $0.item.size > 0 })
+                .min(by: { $0.item.index < $1.item.index }) {
+                progress.startExtraction()
+                guard !password.isEmpty, try decoder.test(items: ItemArray(items: [probe.item])) else {
+                    throw SevenZipFailure.unlock
+                }
+            }
+            return SevenZipCatalogue(books: catalogue.books, source: self, password: password)
         }
     }
 

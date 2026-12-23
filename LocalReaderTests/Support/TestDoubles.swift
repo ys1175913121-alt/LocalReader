@@ -54,6 +54,11 @@ actor ShelfRepositorySpy: ShelfRepository {
         move(itemIDs: savedItems.filter { $0.folderID == id }.map(\.id), to: nil)
     }
 
+    func insertArchiveBooks(_ books: [ImportedShelfContent]) {
+        var existing = Set(savedItems.map(\.fileFingerprint))
+        for book in books where existing.insert(book.item.fileFingerprint).inserted { save(importedContent: book) }
+    }
+
     func saveDirectoryBooks(_ books: [ImportedShelfContent], replacing: UUID?) {
         for book in books { save(importedContent: book) }
     }

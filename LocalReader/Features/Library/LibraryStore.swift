@@ -43,7 +43,9 @@ enum ShelfSort: String, CaseIterable, Identifiable {
             }
             if a.createdAt == b.createdAt {
                 let order = NaturalPathSort().compare(a.directoryPath ?? a.originalFileName, b.directoryPath ?? b.originalFileName)
-                return order == .orderedSame ? a.id.uuidString < b.id.uuidString : order == .orderedAscending
+                if order != .orderedSame { return order == .orderedAscending }
+                let title = NaturalPathSort().compare(a.displayName, b.displayName)
+                return title == .orderedSame ? a.id.uuidString < b.id.uuidString : title == .orderedAscending
             }
             return self == .oldest ? a.createdAt < b.createdAt : a.createdAt > b.createdAt
         }
@@ -211,6 +213,7 @@ final class LibraryStore {
         let date = Date.now
         items[index].lastOpenedAt = date
         items[index].readingProgress = progress
+        if items[index].totalPages == nil { items[index].totalPages = progress.pageCount }
         if let latest, latest.item != itemID { commitProgress() }
         latest = (itemID, progress, date)
         guard coalesceProgress else { commitProgress(); return }
@@ -467,12 +470,14 @@ final class LibraryStore {
         try await load()
     }
 
-    func pinArchive(_ source: SevenZipSource, book: SevenZipCatalogue.Book, pages: Int) async throws -> ShelfItem {
-        let content = try ArchiveShelfLink.content(source: source, book: book, pages: pages)
-        if let existing = items.first(where: { $0.fileFingerprint == content.item.fileFingerprint }) { return existing }
-        try await repository.save(importedContent: content)
+    func importArchive(_ source: SevenZipSource, password: String,
+                       progress: ArchiveProgress) async throws -> SevenZipCatalogue {
+        let catalogue = try await source.preview(password: password, verifyingImport: progress)
+        try Task.checkCancellation()
+        let books = try await ArchiveShelfLink.contents(source: source, books: catalogue.books)
+        try await repository.insertArchiveBooks(books)
         try await load()
-        return content.item
+        return catalogue
     }
 
     func relocateArchive(_ original: ShelfItem, to url: URL) async throws {

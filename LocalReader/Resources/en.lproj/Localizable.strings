@@ -422,11 +422,11 @@
 "没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。" = "No readable books. Check for damaged or separately locked PDFs.";
 "PDF 另设了打开密码" = "PDF requires a separate password";
 "PDF 损坏或没有页面" = "Damaged or empty PDF";
-"查看目录" = "View contents";
+"全部加入书架" = "Add all to bookshelf";
 "正在读取目录…" = "Reading contents…";
 "已用 %@ 秒" = "%@ s elapsed";
 "取消解压" = "Cancel extraction";
-"选择一本书，仅解压所选分册。" = "Only the book you choose will be extracted.";
+"共 %@ 册，已全部加入书架" = "All %@ books are on your shelf";
 "重新输入密码" = "Re-enter password";
 "从右向左" = "Right to left";
 "清理漫画缓存" = "Clear comic cache";
@@ -436,7 +436,7 @@
 "夜间" = "Night";
 "输入密码阅读 ZIP" = "Open ZIP with password";
 "输入密码阅读 RAR" = "Open RAR with password";
-"点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Tap + to add a book to your shelf. Closing the archive clears progress for temporary books.";
+"每份 PDF 和每个图片目录各自成册，重复导入会保留原有进度。" = "Each PDF and image folder becomes a separate book. Importing again keeps your progress.";
 "隐私模式不保存压缩包密码，切到后台会锁定。" = "Private mode never saves archive passwords and locks in the background.";
 "使用生物识别打开" = "Open with biometrics";
 "忘记已存密码" = "Forget saved password";
@@ -445,3 +445,4 @@
 "无法使用生物识别，请手动输入密码。" = "Biometrics unavailable. Enter the password manually.";
 "读取压缩包密码" = "Retrieve archive password";
 "policy.archives" = "Archive passwords are not stored by default. On the regular shelf you can opt in to saving a password in this device’s keychain with biometrics. Reopen the book to forget the password. This option is unavailable on the private shelf.";
+"密码不正确，请重新输入。若密码无误，请检查压缩包是否损坏。" = "Incorrect password. Enter it again. If it’s correct, check the archive for damage.";

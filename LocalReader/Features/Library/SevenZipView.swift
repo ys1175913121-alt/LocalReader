@@ -77,7 +77,8 @@ struct SevenZipView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var phase
     @State private var password = ""
-    @State private var revealed = false
+    @State private var passwordRejected = false
+    @State private var retryBook: SevenZipCatalogue.Book?
     @State private var picking = false
     @State private var operation: Task<Void, Never>?
     @State private var failure: String?
@@ -129,7 +130,7 @@ struct SevenZipView: View {
                                 Button("关闭", action: close)
                                     .frame(minHeight: 44).accessibilityIdentifier("seven-close")
                             }
-                            Text(savedItem?.displayName ?? source.first.lastPathComponent).font(.title2.bold())
+                            Text(savedItem?.displayName ?? retryBook?.title ?? source.first.lastPathComponent).font(.title2.bold())
                                 .lineLimit(3).truncationMode(.middle)
                             if let meter {
                                 pending(meter)
@@ -141,8 +142,8 @@ struct SevenZipView: View {
                             if let failure {
                                 Text(failure).foregroundStyle(.red).font(.callout)
                             }
-                            if savedItem == nil {
-                                Text("点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。")
+                            if savedItem == nil && retryBook == nil && catalogue == nil && meter == nil {
+                                Text("每份 PDF 和每个图片目录各自成册，重复导入会保留原有进度。")
                                     .font(.footnote).foregroundStyle(.secondary)
                             }
                             if isPrivate {
@@ -184,7 +185,6 @@ struct SevenZipView: View {
         }
         .onDisappear { cleanUp() }
         .onChange(of: phase) { _, value in
-            if value != .active { revealed = false }
             if value == .background {
                 password = ""
                 if isPrivate { close() }
@@ -221,27 +221,45 @@ struct SevenZipView: View {
             if source.split {
                 Text(L10n.text("已找到 %@ 个分卷", String(volumeCount))).foregroundStyle(.secondary)
             }
-            HStack {
-                Group {
-                    if revealed { TextField("密码", text: $password) }
-                    else { SecureField("密码", text: $password) }
-                }
+            TextField("密码", text: $password)
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
                 .focused($editing).submitLabel(.go).onSubmit(unlock)
                 .accessibilityIdentifier("seven-password")
-                Button {
-                    revealed.toggle()
-                    editing = true
-                } label: {
-                    Image(systemName: revealed ? "eye.slash" : "eye").frame(width: 44, height: 48)
-                }.accessibilityLabel(revealed ? Text("隐藏密码") : Text("显示密码"))
+                .padding(.horizontal, 14).frame(minHeight: 48)
+                .background(WelcomePaper.card, in: RoundedRectangle(cornerRadius: 12))
+                .overlay {
+                    if passwordRejected {
+                        RoundedRectangle(cornerRadius: 12).stroke(.red, lineWidth: 1)
+                    }
+                }
+                .onChange(of: password) { _, input in
+                    if !input.isEmpty { passwordRejected = false }
+                }
+                .task(id: passwordRejected) {
+                    // The progress panel removes the field during verification.
+                    // Request focus only after SwiftUI has mounted it again.
+                    guard passwordRejected else { return }
+                    await Task.yield()
+                    if !Task.isCancelled { editing = true }
+                }
+            if passwordRejected {
+                Label("密码不正确，请重新输入。若密码无误，请检查压缩包是否损坏。", systemImage: "exclamationmark.circle.fill")
+                    .font(.callout).foregroundStyle(.red)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("archive-password-error")
+            } else {
+                Text("无密码可留空").font(.footnote).foregroundStyle(.secondary)
             }
-            .padding(.leading, 14).background(WelcomePaper.card, in: RoundedRectangle(cornerRadius: 12))
-            Text("无密码可留空").font(.footnote).foregroundStyle(.secondary)
             if savedItem != nil { rememberOption }
 
             Button(action: unlock) {
-                Label(savedItem == nil ? LocalizedStringKey("查看目录") : LocalizedStringKey("继续阅读"), systemImage: savedItem == nil ? "list.bullet" : "book")
+                Group {
+                    if savedItem == nil && retryBook == nil {
+                        Label("全部加入书架", systemImage: "books.vertical")
+                    } else {
+                        Label("继续阅读", systemImage: "book")
+                    }
+                }
                     .foregroundStyle(WelcomePaper.onInk)
                     .frame(maxWidth: .infinity, minHeight: 36)
             }
@@ -293,50 +311,40 @@ struct SevenZipView: View {
 
     private func contents(_ list: SevenZipCatalogue) -> some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            Text(source.isZIP || source.isRAR ? LocalizedStringKey("漫画按页读取，PDF 按分册打开。") : LocalizedStringKey("选择一本书，仅解压所选分册。"))
+            Label(L10n.text("共 %@ 册，已全部加入书架", String(list.books.count)), systemImage: "checkmark.circle.fill")
+                .accessibilityIdentifier("archive-imported")
                 .font(.subheadline).foregroundStyle(.secondary)
             if list.hasPassword && savedItem == nil { rememberOption }
             ForEach(list.books) { book in
-                HStack(spacing: 8) {
-                    Button { read(book, in: list) } label: {
-                        HStack(spacing: 14) {
-                            Image(systemName: book.isPDF ? "doc.richtext" : "photo.stack").font(.title2)
-                            VStack(alignment: .leading, spacing: 5) {
-                                Text(book.title).multilineTextAlignment(.leading).font(.headline)
-                                if let error = issues[book.id] {
-                                    Text(error).foregroundStyle(.red).font(.callout)
-                                        .multilineTextAlignment(.leading)
-                                } else {
-                                    HStack {
-                                        if let last = progress[book.id] { Text(last.pageLabel) }
-                                        else if !book.isPDF { Text(L10n.text("共 %@ 页", String(book.entries.count))) }
-                                        Text(ByteCountFormatter.string(fromByteCount: Int64(book.bytes), countStyle: .file))
-                                    }.font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                                }
+                Button { read(book, in: list) } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: book.isPDF ? "doc.richtext" : "photo.stack").font(.title2)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(book.title).multilineTextAlignment(.leading).font(.headline)
+                            if let error = issues[book.id] {
+                                Text(error).foregroundStyle(.red).font(.callout)
+                                    .multilineTextAlignment(.leading)
+                            } else {
+                                HStack {
+                                    if let last = progress[book.id] { Text(last.pageLabel) }
+                                    else if !book.isPDF { Text(L10n.text("共 %@ 页", String(book.entries.count))) }
+                                    Text(ByteCountFormatter.string(fromByteCount: Int64(book.bytes), countStyle: .file))
+                                }.font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                             }
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption)
                         }
-                        .padding(16).background(WelcomePaper.card, in: RoundedRectangle(cornerRadius: 14))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption)
                     }
-                    .buttonStyle(.plain).accessibilityIdentifier("seven-book")
-                    if pinned(book) == nil {
-                        Button { read(book, in: list, pin: true) } label: {
-                            Image(systemName: "plus").frame(width: 44, height: 44)
-                                .background(WelcomePaper.card, in: Circle())
-                        }
-                        .accessibilityLabel("加入书架").accessibilityIdentifier("archive-pin")
-                    } else {
-                        Image(systemName: "books.vertical.fill").frame(width: 44, height: 44)
-                    }
+                    .padding(16).background(WelcomePaper.card, in: RoundedRectangle(cornerRadius: 14))
                 }
+                .buttonStyle(.plain).accessibilityIdentifier("seven-book")
             }
             Button("重新输入密码") { catalogue = nil; editing = true; remember = false; failure = nil }
                 .frame(minHeight: 44)
         }
     }
 
-    private func read(_ book: SevenZipCatalogue.Book, in list: SevenZipCatalogue, pin: Bool = false) {
+    private func read(_ book: SevenZipCatalogue.Book, in list: SevenZipCatalogue) {
         guard operation == nil else { return }
         failure = nil
         let tracker = ArchiveProgress()
@@ -353,10 +361,7 @@ struct SevenZipView: View {
                 let result = try await list.read(book, isPrivate: isPrivate, progress: tracker)
                 try Task.checkCancellation()
                 guard let session = result.sessions.first else { throw SevenZipFailure.empty }
-                var record = savedItem ?? pinned(book)
-                if pin && record == nil {
-                    record = try await store.pinArchive(source, book: book, pages: session.item.totalPages ?? 0)
-                }
+                let record = savedItem ?? pinned(book)
                 try Task.checkCancellation()
                 if let record, !isPrivate, remember, list.hasPassword {
                     remember = false
@@ -376,7 +381,10 @@ struct SevenZipView: View {
                     isTemporary: true, embeddedPDF: session.embeddedPDF)
             } catch {
                 guard !Task.isCancelled else { return }
-                if savedItem != nil {
+                if error as? SevenZipFailure == .unlock {
+                    if savedItem == nil { retryBook = book }
+                    rejectPassword()
+                } else if savedItem != nil {
                     failure = error.localizedDescription
                     catalogue = nil
                     editing = true
@@ -385,30 +393,54 @@ struct SevenZipView: View {
         }
     }
 
+    private func rejectPassword() {
+        password = ""
+        catalogue = nil
+        failure = nil
+        passwordRejected = true
+    }
+
     private func unlock() {
         guard operation == nil, volumeCount != nil else { return }
+        passwordRejected = false
         let input = source, key = password
         if key.isEmpty { remember = false }
         editing = false
         password = ""
-        revealed = false
         failure = nil
-        meter = ArchiveProgress()
+        let tracker = ArchiveProgress()
+        meter = tracker
         operation = Task {
             defer { if activeBook == nil { operation = nil; meter = nil } }
             do {
-                let result = try await input.preview(password: key)
-                try Task.checkCancellation()
                 issues.removeAll()
-                if let link = savedItem?.archiveLink {
+                if let retryBook {
+                    let result = try await input.preview(password: key)
+                    try Task.checkCancellation()
+                    guard result.books.contains(retryBook) else { throw SevenZipFailure.invalid }
+                    self.retryBook = nil
+                    catalogue = result
+                    operation = nil
+                    read(retryBook, in: result)
+                } else if let link = savedItem?.archiveLink {
+                    let result = try await input.preview(password: key)
+                    try Task.checkCancellation()
                     guard let match = result.books.first(where: link.matches) else { throw SevenZipFailure.invalid }
                     operation = nil
                     read(match, in: result)
-                } else { catalogue = result }
+                } else {
+                    let result = try await store.importArchive(input, password: key, progress: tracker)
+                    try Task.checkCancellation()
+                    catalogue = result
+                }
             } catch is CancellationError {} catch {
                 guard !Task.isCancelled else { return }
+                if error as? SevenZipFailure == .unlock {
+                    rejectPassword()
+                    return
+                }
                 failure = (error as? SevenZipFailure)?.errorDescription
-                    ?? (error as? ArchiveIndexError)?.errorDescription ?? SevenZipFailure.unlock.localizedDescription
+                    ?? (error as? ArchiveIndexError)?.errorDescription ?? error.localizedDescription
                 editing = true
             }
         }

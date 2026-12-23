@@ -155,7 +155,8 @@ final class ComicCursor {
                 throw ArchiveIndexError.expansionRatioLimit
             }
             let entry = ArchiveEntryDescriptor(path: path.value, compressedSize: size,
-                uncompressedSize: size, checksum: 0, kind: .file, indexByName: true)
+                uncompressedSize: size, checksum: 0, kind: .file, indexByName: true,
+                encrypted: zip && archive_entry_is_encrypted(raw) != 0)
             return entry
         }
     }

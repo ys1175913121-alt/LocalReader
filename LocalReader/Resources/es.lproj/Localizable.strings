@@ -422,11 +422,11 @@
 "没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。" = "No hay libros legibles. Comprueba si los PDF están dañados o protegidos por otra contraseña.";
 "PDF 另设了打开密码" = "El PDF requiere otra contraseña";
 "PDF 损坏或没有页面" = "PDF dañado o vacío";
-"查看目录" = "Ver contenido";
+"全部加入书架" = "Añadir todo a la biblioteca";
 "正在读取目录…" = "Leyendo contenido…";
 "已用 %@ 秒" = "%@ s transcurridos";
 "取消解压" = "Cancelar extracción";
-"选择一本书，仅解压所选分册。" = "Solo se extraerá el libro elegido.";
+"共 %@ 册，已全部加入书架" = "Los %@ libros ya están en tu biblioteca";
 "重新输入密码" = "Volver a introducir la contraseña";
 "从右向左" = "De derecha a izquierda";
 "清理漫画缓存" = "Vaciar caché de cómics";
@@ -436,7 +436,7 @@
 "夜间" = "Noche";
 "输入密码阅读 ZIP" = "Abrir ZIP con contraseña";
 "输入密码阅读 RAR" = "Abrir RAR con contraseña";
-"点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Pulsa + para añadir un libro. Al cerrar el archivo se borra el progreso de las lecturas temporales.";
+"每份 PDF 和每个图片目录各自成册，重复导入会保留原有进度。" = "Cada PDF y carpeta de imágenes se añade como un libro independiente. Si vuelves a importar, se conserva tu progreso.";
 "隐私模式不保存压缩包密码，切到后台会锁定。" = "El modo privado no guarda contraseñas y se bloquea en segundo plano.";
 "使用生物识别打开" = "Abrir con biometría";
 "忘记已存密码" = "Olvidar contraseña guardada";
@@ -445,3 +445,4 @@
 "无法使用生物识别，请手动输入密码。" = "Biometría no disponible. Introduce la contraseña.";
 "读取压缩包密码" = "Obtener contraseña del archivo";
 "policy.archives" = "Por defecto no se guardan contraseñas. En la estantería normal puedes guardarlas en el llavero del dispositivo con biometría y eliminarlas al abrir el libro. Esta opción no está disponible en el modo privado.";
+"密码不正确，请重新输入。若密码无误，请检查压缩包是否损坏。" = "Contraseña incorrecta. Vuelve a introducirla. Si es correcta, comprueba si el archivo está dañado.";
