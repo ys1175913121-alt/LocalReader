@@ -146,7 +146,7 @@ struct ReaderView: View {
                          fullScreen: fullScreenChanged, onError: { documentError = $0 })
         } else if isPDF {
             PDFDocumentView(
-                url: session.sourceURL, initialPageIndex: session.initialPageIndex,
+                url: session.sourceURL, embeddedPDF: session.embeddedPDF, initialPageIndex: session.initialPageIndex,
                 currentPageIndex: $currentPageIndex, pageCount: $pageCount,
                 onError: { documentError = $0 }, onToggleChrome: toggleChrome,
                 onFullScreenChange: fullScreenChanged

@@ -19,7 +19,7 @@ struct LibraryView: View {
     let themeStore: ThemeStore?
     let themeAssetStore: ThemeAssetStore?
 
-    @State private var sevenZip: SevenZipSource?
+    @State private var sevenZip: SevenZipSelection?
     @State private var showPicker = false
     @State private var showFolderPicker = false
     @State private var showFolderPickerGuidance = false
@@ -110,13 +110,16 @@ struct LibraryView: View {
     private func picked(_ urls: [URL], foldersOnly: Bool = false) {
         let selection = ImportSelection(urls, foldersOnly: foldersOnly)
         guard allowed(selection.files + selection.folders) else { return }
-        if selection.folders.isEmpty, let parts = SevenZipSource.parts(selection.files) {
-            presentArchive(parts)
+        let sets = SevenZipSource.groups(selection.files)
+        if !sets.isEmpty {
+            let others = ImportSelection(selection.folders + selection.files.filter { SevenZipSource.partBase($0) == nil })
+            let hasOthers = !others.folders.isEmpty || !others.files.isEmpty
+            presentArchive(SevenZipSelection(sets: sets, otherFiles: hasOthers ? others : nil))
         } else if selection.files.isEmpty, selection.folders.count == 1, let folder = selection.folders.first {
             Task {
-                let set = await Task.detached { SevenZipSource.folder(folder) }.value
-                if let set { presentArchive(set) }
-                else { startImport(selection) }
+                let scan = await Task.detached { SevenZipSource.scan(folder) }.value
+                if scan.sets.isEmpty { startImport(selection) }
+                else { presentArchive(SevenZipSelection(sets: scan.sets, otherFiles: scan.mixed ? selection : nil)) }
             }
         } else if !selection.files.isEmpty {
             pendingSelection = selection
@@ -128,7 +131,7 @@ struct LibraryView: View {
 
     // Catalyst can finish its document-picker sheet before calling didPick.
     // Use the picker result directly and let the system panel finish closing.
-    private func presentArchive(_ input: SevenZipSource) {
+    private func presentArchive(_ input: SevenZipSelection) {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             guard !Task.isCancelled, sevenZip == nil else { return }
@@ -237,7 +240,7 @@ struct LibraryView: View {
         .confirmationDialog("如何打开所选文件？", isPresented: $showOpenMode) {
             if pendingSelection.folders.isEmpty, pendingSelection.files.count == 1,
                let file = pendingSelection.files.first, SevenZipSource.single(file) {
-                Button("输入密码阅读 7Z") { presentArchive(SevenZipSource(first: file, grants: [file])) }
+                Button("输入密码阅读 7Z") { presentArchive(SevenZipSelection(sets: [SevenZipSource(first: file, grants: [file])])) }
             }
             Button("加入书架") { startImport(pendingSelection) }
             if pendingSelection.folders.isEmpty, !pendingSelection.files.isEmpty, pendingSelection.files.allSatisfy({
@@ -387,9 +390,13 @@ struct LibraryView: View {
         }
     }
 
-    private func sevenZipPage(_ input: SevenZipSource) -> SevenZipView {
+    private func sevenZipPage(_ input: SevenZipSelection) -> SevenZipChooser {
         let callback: (() -> Void)? = hasBooks ? { returnHome() } : nil
-        return SevenZipView(source: input, allowed: { urls in allowed(urls) }, home: callback)
+        return SevenZipChooser(selection: input, isPrivate: isPrivate, allowed: { allowed($0) },
+                               home: callback, importFiles: { selection in
+            sevenZip = nil
+            startImport(selection)
+        })
     }
 
     private var libraryPages: some View {

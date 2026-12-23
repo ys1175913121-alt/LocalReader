@@ -1,14 +1,21 @@
 import Foundation
 import CoreGraphics
 import PLzmaSDK
+import ImageIO
 
 enum SevenZipFailure: LocalizedError, Equatable {
-    case missing(Int), invalid, unlock, empty, disk
+    case missing(Int), incomplete, invalid, unlock, empty, disk, memory, unreadable
+    case lockedPDF, damagedPDF
 
     var errorDescription: String? {
         switch self {
         case .missing(let number):
             L10n.text("无法读取分卷 %@。请检查文件是否齐全，或选择整个文件夹授权访问。", String(format: ".%03d", number))
+        case .incomplete: L10n.text("分卷不完整。请检查末卷是否下载完成、是否还有后续分卷，或选择所在文件夹授权。")
+        case .memory: L10n.text("解压内容超出隐私阅读的内存上限。请使用较小的压缩包。")
+        case .unreadable: L10n.text("没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。")
+        case .lockedPDF: L10n.text("PDF 另设了打开密码")
+        case .damagedPDF: L10n.text("PDF 损坏或没有页面")
         case .invalid: L10n.text("分卷不完整或格式错误，请检查原文件。")
         case .unlock: L10n.text("密码错误或压缩包损坏，请核对后重试。")
         case .empty: L10n.text("压缩包中没有可阅读的 PDF 或图片。")
@@ -21,42 +28,69 @@ struct SevenZipSource: Identifiable, Sendable {
     let id = UUID()
     let first: URL
     let grants: [URL]
+    var lastKnownPart = 0
     var split: Bool { first.pathExtension == "001" }
 
     static func single(_ url: URL) -> Bool { ["7z", "cb7"].contains(url.pathExtension.lowercased()) }
 
-    static func parts(_ files: [URL]) -> Self? {
-        guard let file = files.first, single(file.deletingPathExtension()) else { return nil }
-        let base = file.deletingPathExtension()
-        guard files.allSatisfy({
-            $0.deletingPathExtension().standardizedFileURL.path == base.standardizedFileURL.path &&
-            $0.pathExtension.count == 3 && (Int($0.pathExtension) ?? 0) > 0
-        }) else { return nil }
-        return Self(first: files.first { $0.pathExtension == "001" } ?? base.appendingPathExtension("001"),
-                    grants: files)
+    static func partBase(_ file: URL) -> URL? {
+        let ext = file.pathExtension
+        guard ext.utf8.count == 3, ext.utf8.allSatisfy({ (48...57).contains($0) }),
+              ext != "000", single(file.deletingPathExtension()) else { return nil }
+        return file.deletingPathExtension().standardizedFileURL
     }
 
-    // Only intercept a folder containing one volume set. Mixed libraries still
-    // use the regular directory importer and retain their hierarchy.
-    static func folder(_ url: URL, matching name: String? = nil) -> Self? {
+    static func parts(_ files: [URL]) -> Self? {
+        guard let file = files.first, let base = partBase(file),
+              files.allSatisfy({ partBase($0) == base }) else { return nil }
+        return Self(first: files.first { $0.pathExtension == "001" } ?? base.appendingPathExtension("001"),
+                    grants: files, lastKnownPart: files.compactMap { Int($0.pathExtension) }.max() ?? 0)
+    }
+
+    static func groups(_ files: [URL], folder: URL? = nil) -> [Self] {
+        let partsOnly = files.filter { partBase($0) != nil }
+        let groups = Dictionary(grouping: partsOnly) { $0.deletingPathExtension().standardizedFileURL }
+        return groups.values.compactMap { files -> Self? in
+            guard let set = parts(files) else { return nil }
+            guard let folder else { return set }
+            return Self(first: set.first, grants: [folder], lastKnownPart: set.lastKnownPart)
+        }.sorted { NaturalPathSort().compare($0.first.path, $1.first.path) == .orderedAscending }
+    }
+
+    // Search direct children only. The ordinary importer owns the directory tree.
+    static func scan(_ url: URL) -> (sets: [Self], mixed: Bool) {
         SecurityScope.system.withAccess(to: url) { root in
-            if let name {
-                return Self(first: root.appendingPathComponent(name), grants: [root])
+            guard let files = try? FileManager.default.contentsOfDirectory(at: root,
+                includingPropertiesForKeys: [.isRegularFileKey, .isSymbolicLinkKey], options: [.skipsHiddenFiles])
+            else { return ([], false) }
+            let candidates = files.filter {
+                guard partBase($0) != nil,
+                      let flags = try? $0.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]) else { return false }
+                return flags.isRegularFile == true && flags.isSymbolicLink != true
             }
-            guard let list = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil,
-                       options: [.skipsSubdirectoryDescendants, .skipsHiddenFiles]) else { return nil }
-            var files: [URL] = []
-            for case let file as URL in list {
-                guard single(file.deletingPathExtension()), files.count < 999 else { return nil }
-                files.append(file)
-            }
-            guard let source = parts(files) else { return nil }
-            return Self(first: source.first, grants: [root])
+            return (groups(candidates, folder: root), candidates.count != files.count)
         }
     }
 
-    // The 7z signature header points to the end of the logical archive. This
-    // distinguishes a missing last part from an incorrect password.
+    static func folder(_ url: URL, matching name: String? = nil) -> Self? {
+        let result = scan(url)
+        if let name { return result.sets.first { $0.first.lastPathComponent == name } }
+        return result.sets.count == 1 && !result.mixed ? result.sets.first : nil
+    }
+
+    // A short last part and an absent next part can look identical. Only name
+    // a missing segment when there is evidence for it (or the first is absent).
+    private func unavailable(_ n: Int) -> SevenZipFailure {
+        if !split { return .invalid }
+        if n == 1 || n <= lastKnownPart { return .missing(n) }
+        let parent = first.deletingLastPathComponent()
+        if let files = try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil),
+           files.contains(where: { Self.partBase($0) == Self.partBase(first) && (Int($0.pathExtension) ?? 0) > n }) {
+            return .missing(n)
+        }
+        return .incomplete
+    }
+
     func volumes() throws -> (urls: [URL], bytes: UInt64) {
         var parts: [URL] = []
         var total: UInt64 = 0
@@ -71,7 +105,7 @@ struct SevenZipSource: Identifiable, Sendable {
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
                   values.isRegularFile == true, values.isSymbolicLink != true,
                   let size = values.fileSize, size > 0, let handle = try? FileHandle(forReadingFrom: url)
-            else { throw SevenZipFailure.missing(n) }
+            else { throw unavailable(n) }
             defer { try? handle.close() }
             if n == 1 {
                 guard let data = try handle.read(upToCount: 32), data.count == 32,
@@ -95,7 +129,7 @@ struct SevenZipSource: Identifiable, Sendable {
         return try volumes().urls.count
     }
 
-    func open(password: String) async throws -> SevenZipBooks {
+    func open(password: String, isPrivate: Bool = false) async throws -> SevenZipBooks {
         let scopes = grants.filter { $0.startAccessingSecurityScopedResource() }
         defer { scopes.forEach { $0.stopAccessingSecurityScopedResource() } }
         let set = try volumes()
@@ -106,7 +140,7 @@ struct SevenZipSource: Identifiable, Sendable {
                 try Task.checkCancellation()
                 if !password.isEmpty { try decoder.setPassword(password) }
                 guard try decoder.open() else { throw SevenZipFailure.unlock }
-                return try extract(decoder, bytes: set.bytes)
+                return try extract(decoder, bytes: set.bytes, isPrivate: isPrivate)
             } onCancel: { try? decoder.abort() }
         } catch is PLzmaSDK.Exception {
             try Task.checkCancellation()
@@ -114,11 +148,15 @@ struct SevenZipSource: Identifiable, Sendable {
         }
     }
 
-    private func extract(_ decoder: PLzmaSDK.Decoder, bytes: UInt64) throws -> SevenZipBooks {
+    static var memoryLimit: UInt64 {
+        min(512 * 1024 * 1024, ProcessInfo.processInfo.physicalMemory / 24)
+    }
+
+    private func extract(_ decoder: PLzmaSDK.Decoder, bytes: UInt64, isPrivate: Bool) throws -> SevenZipBooks {
         let limits = ArchiveLimits.standard
         let count = try decoder.count()
         guard count <= limits.maximumEntryCount else { throw ArchiveIndexError.tooManyEntries }
-        let cache = try TemporaryArchiveDirectory()
+        var outputSize: UInt64 = 0
         var size: UInt64 = 0
         var entries: [(path: String, item: PLzmaSDK.Item, format: FileFormat)] = []
         for index in 0..<count {
@@ -132,46 +170,83 @@ struct SevenZipSource: Identifiable, Sendable {
             guard !path.isMetadata, let format = FormatSniffer.knownFormat(forExtension: (path.value as NSString).pathExtension),
                   format == .pdf || format.isImage else { continue }
             if format.isImage && item.size > limits.maximumPageBytes { throw ArchiveIndexError.pageSizeLimit }
+            outputSize += item.size
             entries.append((path.value, item, format))
         }
         guard !entries.isEmpty else { throw SevenZipFailure.empty }
-        let disk = try cache.url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
-        if let free = disk.volumeAvailableCapacity, UInt64(max(0, free)) < size + 32 * 1024 * 1024 {
-            throw SevenZipFailure.disk
+        // Private streams never get a filesystem destination. Allow for the
+        // decoder's buffers and the copy retained by the reader at peak usage.
+        let cache: TemporaryArchiveDirectory?
+        if isPrivate {
+            guard outputSize <= Self.memoryLimit else { throw SevenZipFailure.memory }
+            cache = nil
+        } else {
+            let directory = try TemporaryArchiveDirectory()
+            let disk = try directory.url.resourceValues(forKeys: [.volumeAvailableCapacityKey])
+            if let free = disk.volumeAvailableCapacity, UInt64(max(0, free)) < outputSize + 32 * 1024 * 1024 {
+                throw SevenZipFailure.disk
+            }
+            cache = directory
         }
+        let root = cache?.url ?? URL(string: "reader-memory://session/")!
         entries.sort { NaturalPathSort().compare($0.path, $1.path) == .orderedAscending }
         let outputs = try ItemOutStreamArray(capacity: count)
         var books: [(String, URL)] = []
         var folders = [String: URL]()
-        var expected: [(URL, UInt64)] = []
+        var expected: [(URL, UInt64, OutStream?)] = []
         for (index, entry) in entries.enumerated() {
             try Task.checkCancellation()
             // Never let archive member names control a path on the filesystem.
             let target: URL
             if entry.format == .pdf {
-                target = cache.url.appendingPathComponent("\(index).pdf")
+                target = root.appendingPathComponent("\(index).pdf")
                 books.append((entry.path, target))
             } else {
                 let parent = (entry.path as NSString).deletingLastPathComponent
-                let folder = folders[parent] ?? cache.url.appendingPathComponent(UUID().uuidString, isDirectory: true)
+                let folder = folders[parent] ?? root.appendingPathComponent(UUID().uuidString, isDirectory: true)
                 if folders[parent] == nil {
-                    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+                    if !isPrivate { try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false) }
                     folders[parent] = folder
                     books.append((parent.isEmpty ? first.lastPathComponent : parent, folder))
                 }
                 target = folder.appendingPathComponent("\(index).\(entry.format.rawValue)")
             }
-            try outputs.add(item: entry.item, stream: OutStream(path: PLzmaSDK.Path(target.path)))
-            expected.append((target, entry.item.size))
+            let stream = try isPrivate ? OutStream() : OutStream(path: PLzmaSDK.Path(target.path))
+            try outputs.add(item: entry.item, stream: stream)
+            expected.append((target, entry.item.size, isPrivate ? stream : nil))
         }
         guard try decoder.extract(itemsToStreams: outputs) else { throw SevenZipFailure.unlock }
-        for (file, length) in expected {
+        var memory = [URL: Data]()
+        var pages = [URL: [URL]]()
+        for (file, length, stream) in expected {
             try Task.checkCancellation()
-            guard let actual = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-                  actual == length else { throw SevenZipFailure.unlock }
+            if let stream {
+                let data = try stream.copyContent()
+                guard data.count == length else { throw SevenZipFailure.unlock }
+                memory[file] = data
+                if file.pathExtension != "pdf" { pages[file.deletingLastPathComponent(), default: []].append(file) }
+            } else {
+                guard let actual = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+                      actual == length else { throw SevenZipFailure.unlock }
+            }
         }
-        let sessions = try books.map { try SevenZipBooks.session(path: $0, url: $1) }
-        return SevenZipBooks(directory: cache, sessions: sessions)
+        var sessions: [ReaderSession] = []
+        var skipped: [SevenZipBooks.Skipped] = []
+        for (path, url) in books {
+            do {
+                let session = try SevenZipBooks.session(path: path, url: url, memory: memory, pages: pages[url])
+                sessions.append(session)
+            } catch let issue as SevenZipFailure where issue == .lockedPDF || issue == .damagedPDF {
+                skipped.append(.init(path: path, reason: issue))
+            }
+        }
+        guard !sessions.isEmpty else {
+            if skipped.allSatisfy({ $0.reason == .lockedPDF }) { throw SevenZipFailure.lockedPDF }
+            if skipped.allSatisfy({ $0.reason == .damagedPDF }) { throw SevenZipFailure.damagedPDF }
+            throw SevenZipFailure.unreadable
+        }
+        return SevenZipBooks(directory: cache, sessions: sessions, skipped: skipped,
+                             images: memory.filter { $0.key.pathExtension != "pdf" })
     }
 }
 
@@ -191,20 +266,52 @@ final class TemporaryArchiveDirectory: Sendable {
 }
 
 struct SevenZipBooks: Sendable {
-    let directory: TemporaryArchiveDirectory
+    struct Skipped: Sendable {
+        let path: String
+        let reason: SevenZipFailure
+    }
+    let directory: TemporaryArchiveDirectory?
     let sessions: [ReaderSession]
+    let skipped: [Skipped]
+    let images: [URL: Data]
 
-    static func session(path: String, url: URL) throws -> ReaderSession {
+    var loader: any ImagePageLoading {
+        if directory == nil { return PrivateArchivePages(images: images) }
+        return UnifiedImagePageLoader(archiveCache: nil)
+    }
+
+    static func session(path: String, url: URL, memory: [URL: Data], pages urls: [URL]?) throws -> ReaderSession {
         try Task.checkCancellation()
         let id = UUID(), sourceID = UUID()
         let pdf = url.pathExtension == "pdf"
         let content: ReaderSessionContent
         let pages: Int
         if pdf {
-            guard let doc = CGPDFDocument(url as CFURL), !doc.isEncrypted || doc.isUnlocked, doc.numberOfPages > 0
-            else { throw SevenZipFailure.invalid }
+            let document: CGPDFDocument?
+            if let bytes = memory[url] {
+                document = CGDataProvider(data: bytes as CFData).flatMap { CGPDFDocument($0) }
+            } else {
+                document = CGPDFDocument(url as CFURL)
+            }
+            guard let doc = document else { throw SevenZipFailure.damagedPDF }
+            guard !doc.isEncrypted || doc.isUnlocked else { throw SevenZipFailure.lockedPDF }
+            guard doc.numberOfPages > 0 else { throw SevenZipFailure.damagedPDF }
             content = .pdf
             pages = doc.numberOfPages
+        } else if let urls {
+            let records = try urls.enumerated().map { index, file -> PageRecord in
+                try Task.checkCancellation()
+                guard let data = memory[file],
+                      let format = FormatSniffer.knownFormat(forExtension: file.pathExtension)
+                else { throw SevenZipFailure.invalid }
+                return PageRecord(id: file.absoluteString, shelfItemID: id, sourceID: sourceID,
+                                  pageIndex: index, relativePath: file.lastPathComponent, chapterPath: nil,
+                                  mediaType: format, byteCount: Int64(data.count), pixelWidth: nil, pixelHeight: nil,
+                                  sourceLocator: file.lastPathComponent, modifiedAt: nil, checksum: nil)
+            }
+            pages = records.count
+            content = .image(PageManifest(shelfItemID: id, sourceID: sourceID, revision: 1,
+                sourceFingerprint: id.uuidString, pages: records, skippedCount: 0, generatedAt: .now))
         } else {
             let manifest = try DirectoryIndexer(recursive: false).index(rootURL: url, shelfItemID: id, sourceID: sourceID)
             content = .image(manifest)
@@ -219,6 +326,18 @@ struct SevenZipBooks: Sendable {
         let source = ContentSource(id: sourceID, shelfItemID: id, kind: item.sourceKind,
             bookmarkData: nil, secretReference: nil, displayLocation: path, managedRelativePath: nil,
             relativeOutputPath: nil, archiveAccessMode: nil, availability: .available, createdAt: .now, updatedAt: .now)
-        return ReaderSession(item: item, source: source, content: content, sourceURL: url, initialPageIndex: 0, isTemporary: true)
+        return ReaderSession(item: item, source: source, content: content, sourceURL: url, initialPageIndex: 0, isTemporary: true, embeddedPDF: memory[url])
+    }
+}
+
+private struct PrivateArchivePages: ImagePageLoading {
+    let images: [URL: Data]
+
+    func loadPage(rootURL: URL, page: PageRecord, targetPixelSize: CGSize) async throws -> ReaderPageImage {
+        try Task.checkCancellation()
+        guard let bytes = images[rootURL.appendingPathComponent(page.sourceLocator)],
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil)
+        else { throw DirectoryImageLoadingError.invalidImage }
+        return try ImagePageDecoder.thumbnail(source: source, targetPixelSize: targetPixelSize)
     }
 }

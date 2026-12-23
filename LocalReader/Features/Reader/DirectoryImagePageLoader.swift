@@ -90,11 +90,6 @@ enum ImagePageDecoder {
         url: URL,
         targetPixelSize: CGSize
     ) throws -> ReaderPageImage {
-        let maximumPixelSize = max(targetPixelSize.width, targetPixelSize.height)
-        guard maximumPixelSize.isFinite, maximumPixelSize > 0 else {
-            throw DirectoryImageLoadingError.invalidTargetSize
-        }
-
         let sourceOptions = [
             kCGImageSourceShouldCache: false
         ] as CFDictionary
@@ -104,6 +99,15 @@ enum ImagePageDecoder {
         ), CGImageSourceGetCount(source) > 0 else {
             throw DirectoryImageLoadingError.invalidImage
         }
+        return try thumbnail(source: source, targetPixelSize: targetPixelSize)
+    }
+
+    static func thumbnail(source: CGImageSource, targetPixelSize: CGSize) throws -> ReaderPageImage {
+        let maximumPixelSize = max(targetPixelSize.width, targetPixelSize.height)
+        guard maximumPixelSize.isFinite, maximumPixelSize > 0 else {
+            throw DirectoryImageLoadingError.invalidTargetSize
+        }
+
         let thumbnailOptions = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,

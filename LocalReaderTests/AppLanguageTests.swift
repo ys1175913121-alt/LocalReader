@@ -12,6 +12,8 @@ final class AppLanguageTests: XCTestCase {
         let manifest = try XCTUnwrap(plist as? [String: Any])
         XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
         let apis = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let disk = apis.first { $0["NSPrivacyAccessedAPIType"] as? String == "NSPrivacyAccessedAPICategoryDiskSpace" }
+        XCTAssertEqual(disk?["NSPrivacyAccessedAPITypeReasons"] as? [String], ["E174.1"])
         let reasons = apis.flatMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? [] }
         XCTAssertTrue(Set(["CA92.1", "C617.1", "3B52.1"]).isSubset(of: reasons))
     }

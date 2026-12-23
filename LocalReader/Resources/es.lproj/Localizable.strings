@@ -412,3 +412,13 @@
 "隐藏密码" = "Ocultar contraseña";
 "显示密码" = "Mostrar contraseña";
 "选择分卷所在文件夹" = "Elegir carpeta de las partes";
+"选择压缩包" = "Elegir archivo comprimido";
+"导入其他文件到书架" = "Importar otros archivos a la biblioteca";
+"无密码可留空" = "Déjalo en blanco si no hay contraseña.";
+"有 %@ 本无法打开" = "No se pudieron abrir %@ libros";
+"隐私阅读仅使用内存。切到后台会关闭压缩包并清除进度。" = "La lectura privada solo usa la memoria. Al cambiar de app se cierra el archivo y se borra el progreso.";
+"分卷不完整。请检查末卷是否下载完成、是否还有后续分卷，或选择所在文件夹授权。" = "Archivo incompleto. Comprueba la última descarga y las partes restantes o selecciona la carpeta para dar acceso.";
+"解压内容超出隐私阅读的内存上限。请使用较小的压缩包。" = "El contenido supera el límite de memoria de la lectura privada. Usa un archivo más pequeño.";
+"没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。" = "No hay libros legibles. Comprueba si los PDF están dañados o protegidos por otra contraseña.";
+"PDF 另设了打开密码" = "El PDF requiere otra contraseña";
+"PDF 损坏或没有页面" = "PDF dañado o vacío";

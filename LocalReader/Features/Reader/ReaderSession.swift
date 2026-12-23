@@ -30,6 +30,7 @@ struct ReaderSession: Identifiable, Equatable, Sendable {
     let sourceURL: URL
     let initialPageIndex: Int
     var isTemporary = false
+    var embeddedPDF: Data? = nil
 
     var manifest: PageManifest {
         guard let manifest = content.imageManifest else {

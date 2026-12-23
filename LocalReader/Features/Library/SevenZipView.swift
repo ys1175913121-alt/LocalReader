@@ -1,7 +1,69 @@
 import SwiftUI
 
+struct SevenZipSelection: Identifiable {
+    let id = UUID()
+    let sets: [SevenZipSource]
+    var otherFiles: ImportSelection? = nil
+}
+
+struct SevenZipChooser: View {
+    let selection: SevenZipSelection
+    let isPrivate: Bool
+    let allowed: ([URL]) -> Bool
+    let home: (() -> Void)?
+    let importFiles: (ImportSelection) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var chosen: SevenZipSource?
+
+    var body: some View {
+        if let chosen {
+            SevenZipView(source: chosen, isPrivate: isPrivate, allowed: allowed, home: home,
+                         back: { self.chosen = nil }).id(chosen.id)
+        } else if selection.sets.count == 1, selection.otherFiles == nil, let set = selection.sets.first {
+            SevenZipView(source: set, isPrivate: isPrivate, allowed: allowed, home: home)
+        } else {
+            ZStack {
+                WelcomePaper().ignoresSafeArea()
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        HStack {
+                            Label("7Z", systemImage: "doc.zipper").font(.headline)
+                            Spacer()
+                            Button("关闭") { dismiss() }.frame(minHeight: 44)
+                        }
+                        Text("选择压缩包").font(.title.bold()).padding(.bottom, 6)
+                        ForEach(selection.sets) { set in
+                            Button { chosen = set } label: {
+                                HStack(spacing: 14) {
+                                    Image(systemName: "doc.zipper").font(.title2)
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        Text(set.first.deletingPathExtension().lastPathComponent)
+                                            .font(.headline).multilineTextAlignment(.leading)
+                                        Text(set.first.deletingLastPathComponent().lastPathComponent)
+                                            .font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "chevron.right").font(.caption)
+                                }.padding(16).background(.white, in: RoundedRectangle(cornerRadius: 14))
+                            }
+                            .buttonStyle(.plain).accessibilityIdentifier("seven-set")
+                        }
+                        if let files = selection.otherFiles {
+                            Button("导入其他文件到书架", systemImage: "books.vertical") { importFiles(files) }
+                                .frame(minHeight: 44).accessibilityIdentifier("seven-import-others")
+                        }
+                    }.padding(24).frame(maxWidth: 540).frame(maxWidth: .infinity)
+                }
+            }
+            .preferredColorScheme(.light).foregroundStyle(WelcomePaper.ink).tint(WelcomePaper.ink)
+        }
+    }
+}
+
 struct SevenZipView: View {
-    @State var source: SevenZipSource
+    @State private var source: SevenZipSource
+    let isPrivate: Bool
+    let back: (() -> Void)?
     let allowed: ([URL]) -> Bool
     let home: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
@@ -17,16 +79,19 @@ struct SevenZipView: View {
     @State private var volumeCount: Int?
     @FocusState private var editing: Bool
 
-    init(source: SevenZipSource, allowed: @escaping ([URL]) -> Bool, home: (() -> Void)?) {
+    init(source: SevenZipSource, isPrivate: Bool, allowed: @escaping ([URL]) -> Bool,
+         home: (() -> Void)?, back: (() -> Void)? = nil) {
+        self.isPrivate = isPrivate
+        self.back = back
         _source = State(initialValue: source)
         self.allowed = allowed
         self.home = home
     }
 
     var body: some View {
-        Group {
-            if let session = selected {
-                ReaderView(session: session, loader: UnifiedImagePageLoader(archiveCache: nil),
+        ZStack {
+            if let session = selected, let books {
+                ReaderView(session: session, loader: books.loader,
                            onProgress: { progress[session.id] = $0 },
                            onClose: { selected = nil },
                            onReturnHome: home.map { action in { close(); action() } })
@@ -37,7 +102,12 @@ struct SevenZipView: View {
                     ScrollView {
                         VStack(alignment: .leading, spacing: 20) {
                             HStack {
-                                Label("7Z", systemImage: "doc.zipper").font(.headline)
+                                if let back {
+                                    Button("选择压缩包", systemImage: "chevron.left") { cleanUp(); back() }
+                                        .frame(minHeight: 44).accessibilityIdentifier("seven-back")
+                                } else {
+                                    Label("7Z", systemImage: "doc.zipper").font(.headline)
+                                }
                                 Spacer()
                                 Button("关闭", action: close)
                                     .frame(minHeight: 44).accessibilityIdentifier("seven-close")
@@ -55,7 +125,8 @@ struct SevenZipView: View {
                             if let failure {
                                 Text(failure).foregroundStyle(.red).font(.callout)
                             }
-                            Text("仅临时阅读，不保存密码。关闭压缩包后清除临时文件和进度。")
+                            Text(isPrivate ? LocalizedStringKey("隐私阅读仅使用内存。切到后台会关闭压缩包并清除进度。")
+                                 : LocalizedStringKey("仅临时阅读，不保存密码。关闭压缩包后清除临时文件和进度。"))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }.padding(24).frame(maxWidth: 540).frame(maxWidth: .infinity)
                     }
@@ -78,9 +149,9 @@ struct SevenZipView: View {
         .sheet(isPresented: $picking) {
             DocumentPicker(contentTypes: [.folder], allowsMultipleSelection: false, onPick: { urls in
                 picking = false
-                guard let folder = urls.first, allowed(urls),
-                      let next = SevenZipSource.folder(folder, matching: source.first.lastPathComponent)
-                else { return }
+                guard let folder = urls.first, allowed(urls) else { return }
+                guard let next = SevenZipSource.folder(folder, matching: source.first.lastPathComponent)
+                else { failure = SevenZipFailure.incomplete.localizedDescription; return }
                 failure = nil
                 volumeCount = nil
                 source = next
@@ -88,7 +159,11 @@ struct SevenZipView: View {
         }
         .onDisappear { cleanUp() }
         .onChange(of: phase) { _, value in
-            if value == .background && !picking { close() }
+            if value != .active { revealed = false }
+            if value == .background {
+                password = ""
+                if isPrivate { close() }
+            }
         }
     }
 
@@ -113,6 +188,7 @@ struct SevenZipView: View {
                 }.accessibilityLabel(revealed ? Text("隐藏密码") : Text("显示密码"))
             }
             .padding(.leading, 14).background(.white, in: RoundedRectangle(cornerRadius: 12))
+            Text("无密码可留空").font(.footnote).foregroundStyle(.secondary)
             Button(action: unlock) {
                 Label("开始阅读", systemImage: "book")
                     .foregroundStyle(.white)
@@ -130,11 +206,20 @@ struct SevenZipView: View {
 
     private func contents(_ list: SevenZipBooks) -> some View {
         LazyVStack(spacing: 12) {
+            if !list.skipped.isEmpty {
+                DisclosureGroup(L10n.text("有 %@ 本无法打开", String(list.skipped.count))) {
+                    ForEach(list.skipped.indices, id: \.self) { index in
+                        let skipped = list.skipped[index]
+                        Text(skipped.path + " · " + skipped.reason.localizedDescription)
+                            .font(.callout).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+                    }
+                }.padding(14).background(.white.opacity(0.8), in: RoundedRectangle(cornerRadius: 14))
+            }
             ForEach(list.sessions) { book in
                 Button {
                     selected = ReaderSession(item: book.item, source: book.source, content: book.content,
                                              sourceURL: book.sourceURL, initialPageIndex: progress[book.id]?.pageIndex ?? 0,
-                                             isTemporary: true)
+                                             isTemporary: true, embeddedPDF: book.embeddedPDF)
                 } label: {
                     HStack(spacing: 14) {
                         Image(systemName: book.content.isPDF ? "doc.richtext" : "photo.stack").font(.title2)
@@ -164,7 +249,7 @@ struct SevenZipView: View {
         operation = Task {
             defer { operation = nil }
             do {
-                let result = try await input.open(password: key)
+                let result = try await input.open(password: key, isPrivate: isPrivate)
                 try Task.checkCancellation()
                 books = result
             } catch is CancellationError {} catch {
@@ -179,7 +264,7 @@ struct SevenZipView: View {
     private func cleanUp() {
         operation?.cancel()
         password = ""
-        books?.directory.clear()
+        books?.directory?.clear()
         books = nil
         selected = nil
         progress.removeAll()

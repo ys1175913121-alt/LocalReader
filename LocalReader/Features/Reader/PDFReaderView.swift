@@ -3,6 +3,7 @@ import SwiftUI
 
 struct PDFDocumentView: UIViewControllerRepresentable {
     let url: URL
+    var embeddedPDF: Data? = nil
     let initialPageIndex: Int
     @Binding var currentPageIndex: Int
     @Binding var pageCount: Int
@@ -12,7 +13,7 @@ struct PDFDocumentView: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> PDFReaderViewController {
         let controller = PDFReaderViewController(
-            url: url,
+            url: url, embeddedPDF: embeddedPDF,
             initialPageIndex: initialPageIndex
         )
         controller.onPageChange = { currentPageIndex = $0 }
@@ -45,6 +46,7 @@ struct PDFDocumentView: UIViewControllerRepresentable {
 @MainActor
 final class PDFReaderViewController: ReaderDocumentController, UIGestureRecognizerDelegate {
     private let url: URL
+    private let embeddedPDF: Data?
     private let initialPageIndex: Int
     private let pdfView = PDFView()
     private var document: PDFDocument?
@@ -56,7 +58,8 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
     var onError: ((String) -> Void)?
     var onToggleChrome: (() -> Void)?
 
-    init(url: URL, initialPageIndex: Int) {
+    init(url: URL, embeddedPDF: Data? = nil, initialPageIndex: Int) {
+        self.embeddedPDF = embeddedPDF
         self.url = url
         self.initialPageIndex = initialPageIndex
         super.init(nibName: nil, bundle: nil)
@@ -90,8 +93,14 @@ final class PDFReaderViewController: ReaderDocumentController, UIGestureRecogniz
         tap.delegate = self
         pdfView.addGestureRecognizer(tap)
 
-        startedSecurityScope = url.startAccessingSecurityScopedResource()
-        guard let document = PDFDocument(url: url), !document.isLocked, document.pageCount > 0 else {
+        let opened: PDFDocument?
+        if let embeddedPDF {
+            opened = PDFDocument(data: embeddedPDF)
+        } else {
+            startedSecurityScope = url.startAccessingSecurityScopedResource()
+            opened = PDFDocument(url: url)
+        }
+        guard let document = opened, !document.isLocked, document.pageCount > 0 else {
             Task { @MainActor [weak self] in
                 self?.onError?(L10n.text("请确认文件完整、未加密且仍可访问。"))
             }

@@ -412,3 +412,13 @@
 "隐藏密码" = "Hide password";
 "显示密码" = "Show password";
 "选择分卷所在文件夹" = "Choose folder containing all parts";
+"选择压缩包" = "Choose an archive";
+"导入其他文件到书架" = "Import other files to the library";
+"无密码可留空" = "Leave blank if there is no password.";
+"有 %@ 本无法打开" = "Couldn’t open %@ books";
+"隐私阅读仅使用内存。切到后台会关闭压缩包并清除进度。" = "Private reading uses memory only. Switching apps closes the archive and clears progress.";
+"分卷不完整。请检查末卷是否下载完成、是否还有后续分卷，或选择所在文件夹授权。" = "Incomplete archive. Check the last download and any remaining parts, or select the folder to grant access.";
+"解压内容超出隐私阅读的内存上限。请使用较小的压缩包。" = "This content exceeds the private reading memory limit. Use a smaller archive.";
+"没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。" = "No readable books. Check for damaged or separately locked PDFs.";
+"PDF 另设了打开密码" = "PDF requires a separate password";
+"PDF 损坏或没有页面" = "Damaged or empty PDF";

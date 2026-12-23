@@ -34,7 +34,7 @@ final class SevenZipReadingTests: XCTestCase {
         let next = dir.appendingPathComponent("Test.7z.002")
         try data.prefix(data.count / 2).write(to: part)
         let source = try XCTUnwrap(SevenZipSource.parts([part]))
-        XCTAssertThrowsError(try source.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .missing(2)) }
+        XCTAssertThrowsError(try source.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .incomplete) }
         try data.dropFirst(data.count / 2).write(to: next)
         let count = try await source.partCount()
         XCTAssertEqual(count, 2)
@@ -48,8 +48,9 @@ final class SevenZipReadingTests: XCTestCase {
         XCTAssertEqual(opened.sessions.map(\.item.displayName), ["卷2", "卷10"])
         XCTAssertEqual(opened.sessions.last?.item.totalPages, 5)
         XCTAssertTrue(opened.sessions.allSatisfy { $0.isTemporary && $0.content.isPDF && $0.item.bookmarkData.isEmpty })
-        opened.directory.clear()
-        XCTAssertFalse(FileManager.default.fileExists(atPath: opened.directory.url.path))
+        let directory = try XCTUnwrap(opened.directory)
+        directory.clear()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.url.path))
         XCTAssertEqual(try Data(contentsOf: part) + Data(contentsOf: next), data)
         try Data().write(to: dir.appendingPathComponent("other.pdf"))
         XCTAssertNil(SevenZipSource.folder(dir))
@@ -73,6 +74,139 @@ final class SevenZipReadingTests: XCTestCase {
         let result = try await source.open(password: key)
         XCTAssertEqual(result.sessions.map(\.item.displayName), ["A", "B"])
         XCTAssertEqual(result.sessions.map(\.item.totalPages), [2, 1])
-        XCTAssertTrue(result.sessions.allSatisfy { $0.sourceURL.path.hasPrefix(result.directory.url.path) })
+        let directory = try XCTUnwrap(result.directory)
+        XCTAssertTrue(result.sessions.allSatisfy { $0.sourceURL.path.hasPrefix(directory.url.path) })
+    }
+}
+
+extension SevenZipReadingTests {
+    func testMultipleSetsAndOtherFilesKeepSeparateFolderGrants() throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let data = try archive([("sample.pdf", Data(contentsOf: SampleBook.moon.url))], key: UUID().uuidString)
+        for name in ["卷10", "卷2"] {
+            try data.prefix(data.count / 2).write(to: dir.appendingPathComponent(name + ".7z.001"))
+            try data.dropFirst(data.count / 2).write(to: dir.appendingPathComponent(name + ".7z.002"))
+        }
+        XCTAssertFalse(SevenZipSource.scan(dir).mixed)
+        try Data().write(to: dir.appendingPathComponent("readme.txt"))
+        let scan = SevenZipSource.scan(dir)
+        XCTAssertTrue(scan.mixed)
+        XCTAssertEqual(scan.sets.map(\.first.lastPathComponent), ["卷2.7z.001", "卷10.7z.001"])
+        for set in scan.sets {
+            XCTAssertEqual(set.grants, [dir])
+            XCTAssertEqual(try set.volumes().urls.count, 2)
+        }
+        let selected = try XCTUnwrap(SevenZipSource.folder(dir, matching: "卷10.7z.001"))
+        XCTAssertEqual(selected.first.lastPathComponent, "卷10.7z.001")
+        XCTAssertNil(SevenZipSource.folder(dir, matching: "wrong.7z.001"))
+        let other = dir.appendingPathComponent("sub/卷2.7z.001")
+        XCTAssertEqual(SevenZipSource.groups([other] + scan.sets.map(\.first)).count, 3)
+    }
+
+    func testTruncationDoesNotInventVolumeAndMiddleGapIsSpecific() throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let data = try archive([("sample.pdf", Data(contentsOf: SampleBook.rain.url))], key: UUID().uuidString)
+        let first = dir.appendingPathComponent("Book.7z.001")
+        let second = dir.appendingPathComponent("Book.7z.002")
+        let third = dir.appendingPathComponent("Book.7z.003")
+        let mid = data.count / 2
+        try data.prefix(mid).write(to: first)
+        try data.dropFirst(mid).dropLast(8).write(to: second)
+        let source = try XCTUnwrap(SevenZipSource.parts([first]))
+        XCTAssertThrowsError(try source.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .incomplete) }
+        try FileManager.default.moveItem(at: second, to: third)
+        XCTAssertThrowsError(try source.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .missing(2)) }
+        try FileManager.default.removeItem(at: first)
+        XCTAssertThrowsError(try source.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .missing(1)) }
+    }
+
+    private func lockedPDF() throws -> Data {
+        let data = NSMutableData()
+        let sink = try XCTUnwrap(CGDataConsumer(data: data))
+        var box = CGRect(x: 0, y: 0, width: 120, height: 120)
+        let info = [kCGPDFContextOwnerPassword as String: String(UUID().uuidString.prefix(24)),
+                    kCGPDFContextUserPassword as String: String(UUID().uuidString.prefix(24))] as CFDictionary
+        let context = try XCTUnwrap(CGContext(consumer: sink, mediaBox: &box, info))
+        context.beginPDFPage(nil)
+        context.fill(box)
+        context.endPDFPage()
+        context.closePDF()
+        let provider = try XCTUnwrap(CGDataProvider(data: data as CFData))
+        let check = try XCTUnwrap(CGPDFDocument(provider))
+        XCTAssertTrue(check.isEncrypted && !check.isUnlocked)
+        return data as Data
+    }
+
+    func testMixedPDFFailuresIsolatedInBothModes() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let key = UUID().uuidString
+        let file = dir.appendingPathComponent("mixed.7z")
+        let good = try Data(contentsOf: SampleBook.moon.url)
+        try archive([("1.pdf", good), ("2.pdf", Data("Invalid".utf8)), ("3.pdf", try lockedPDF())],
+                    key: key).write(to: file)
+        let source = SevenZipSource(first: file, grants: [file])
+        for privacy in [true, false] {
+            let result = try await source.open(password: key, isPrivate: privacy)
+            XCTAssertEqual(result.sessions.map(\.item.displayName), ["1"])
+            XCTAssertEqual(result.skipped.map(\.reason), [.damagedPDF, .lockedPDF])
+            XCTAssertEqual(result.skipped.map(\.path), ["2.pdf", "3.pdf"])
+            XCTAssertEqual(result.directory == nil, privacy)
+            XCTAssertEqual(result.sessions.first?.embeddedPDF != nil, privacy)
+            result.directory?.clear()
+        }
+    }
+
+    func testOnlyBrokenPDFIsNotAPasswordOrVolumeError() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("unreadable.7z")
+        let key = UUID().uuidString
+        try archive([("bad.pdf", Data("Invalid".utf8))], key: key).write(to: file)
+        let source = SevenZipSource(first: file, grants: [file])
+        do {
+            _ = try await source.open(password: key)
+            XCTFail("No readable content")
+        } catch { XCTAssertEqual(error as? SevenZipFailure, .damagedPDF) }
+    }
+
+    func testPrivateEncryptedVolumesReadPDFAndImagesWithoutTemporaryFiles() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let key = "  " + UUID().uuidString + "中!  "
+        let image = dir.appendingPathComponent("cover.png")
+        try writeTestPNG(to: image)
+        let bytes = try Data(contentsOf: image)
+        let pdf = try Data(contentsOf: SampleBook.rain.url)
+        let data = try archive([("sample.pdf", pdf), ("A/2.png", bytes), ("A/10.png", bytes)], key: key)
+        let first = dir.appendingPathComponent("Book.7z.001")
+        let second = dir.appendingPathComponent("Book.7z.002")
+        try data.prefix(data.count / 2).write(to: first)
+        try data.dropFirst(data.count / 2).write(to: second)
+        let set = try XCTUnwrap(SevenZipSource.parts([first]))
+        func tempContents() -> Set<String> {
+            Set((try? FileManager.default.contentsOfDirectory(atPath: TemporaryArchiveDirectory.root.path)) ?? [])
+        }
+        let before = tempContents()
+        do {
+            _ = try await set.open(password: UUID().uuidString, isPrivate: true)
+            XCTFail("Wrong password accepted")
+        } catch { XCTAssertEqual(error as? SevenZipFailure, .unlock) }
+        let result = try await set.open(password: key, isPrivate: true)
+        XCTAssertNil(result.directory)
+        XCTAssertEqual(result.sessions.count, 2)
+        XCTAssertTrue(result.sessions.allSatisfy { !$0.sourceURL.isFileURL })
+        let book = try XCTUnwrap(result.sessions.first(where: { $0.content.isPDF }))
+        XCTAssertTrue(book.embeddedPDF == pdf)
+        let comic = try XCTUnwrap(result.sessions.first(where: { !$0.content.isPDF }))
+        XCTAssertEqual(comic.manifest.pages.count, 2)
+        for page in comic.manifest.pages {
+            let decoded = try await result.loader.loadPage(rootURL: comic.sourceURL, page: page,
+                                                          targetPixelSize: CGSize(width: 100, height: 100))
+            XCTAssertGreaterThan(decoded.cgImage.width, 0)
+        }
+        XCTAssertEqual(tempContents(), before)
     }
 }
