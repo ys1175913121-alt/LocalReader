@@ -135,6 +135,10 @@ struct LibraryView: View {
                let file = pendingSelection.files.first, ["zip", "cbz"].contains(file.pathExtension.lowercased()) {
                 Button("输入密码阅读 ZIP") { presentArchive(SevenZipSelection(sets: [SevenZipSource(first: file, grants: [file])])) }
             }
+            if pendingSelection.folders.isEmpty, pendingSelection.files.count == 1,
+               let file = pendingSelection.files.first, ["rar", "cbr"].contains(file.pathExtension.lowercased()) {
+                Button("输入密码阅读 RAR") { presentArchive(SevenZipSelection(sets: [SevenZipSource(first: file, grants: [file])])) }
+            }
             Button("加入书架") { startImport(pendingSelection) }
             if pendingSelection.folders.isEmpty, !pendingSelection.files.isEmpty, pendingSelection.files.allSatisfy({
                 FormatSniffer.knownFormat(forExtension: $0.pathExtension)?.isComicArchive == true

@@ -55,6 +55,22 @@ final class PrivacyFlowUITests: XCTestCase {
         app.terminate()
         app.launch()
         settings()
+        for _ in 0..<5 {
+            type("privacy-password", String(UUID().uuidString.prefix(8)))
+            enter()
+            XCTAssertTrue(app.buttons["privacy-enter"].wait(for: \.isEnabled, toEqual: false, timeout: 3))
+        }
+        let timer = app.staticTexts["privacy-countdown"]
+        XCTAssertTrue(timer.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launch()
+        settings()
+        XCTAssertTrue(timer.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["privacy-enter"].isEnabled)
+        let cooldown = XCTAttachment(screenshot: app.screenshot())
+        cooldown.name = "privacy-countdown"
+        cooldown.lifetime = .keepAlways
+        add(cooldown)
         let remove = app.buttons["privacy-delete"]
         XCTAssertTrue(remove.waitForExistence(timeout: 3))
         remove.tap()

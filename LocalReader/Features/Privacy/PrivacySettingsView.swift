@@ -40,21 +40,30 @@ struct PrivacySettingsView: View {
                         .submitLabel(.go).onSubmit { enter() }
                         .accessibilityIdentifier("privacy-confirm")
                 }
-                if let error {
-                    Text(error).font(.footnote).foregroundStyle(.red)
-                        .accessibilityIdentifier("privacy-error")
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    let seconds = max(0, Int(ceil(privacy.retryAfter.timeIntervalSince(context.date))))
+                    VStack(spacing: 8) {
+                        if seconds > 0 {
+                            Text(L10n.text("尝试次数过多，请在 %@ 秒后重试。", String(seconds)))
+                                .font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
+                                .accessibilityIdentifier("privacy-countdown")
+                        } else if let error {
+                            Text(error).font(.footnote).foregroundStyle(.red)
+                                .accessibilityIdentifier("privacy-error")
+                        }
+                        Button(action: enter) {
+                            HStack {
+                                Spacer()
+                                if submitting { ProgressView() }
+                                Text(privacy.configured ? L10n.text("进入隐私书架") : L10n.text("设置并进入"))
+                                    .fontWeight(.semibold)
+                                Spacer()
+                            }.frame(minHeight: 34)
+                        }
+                        .disabled(seconds > 0 || privacy.busy || submitting || password.isEmpty || (!privacy.configured && confirmation.isEmpty))
+                        .accessibilityIdentifier("privacy-enter")
+                    }
                 }
-                Button(action: enter) {
-                    HStack {
-                        Spacer()
-                        if submitting { ProgressView() }
-                        Text(privacy.configured ? L10n.text("进入隐私书架") : L10n.text("设置并进入"))
-                            .fontWeight(.semibold)
-                        Spacer()
-                    }.frame(minHeight: 34)
-                }
-                .disabled(privacy.busy || submitting || password.isEmpty || (!privacy.configured && confirmation.isEmpty))
-                .accessibilityIdentifier("privacy-enter")
             } footer: {
                 if !privacy.configured { Text("请设置至少 6 位的密码。") }
             }
@@ -107,7 +116,7 @@ struct PrivacySettingsView: View {
     }
 
     private func enter() {
-        guard !submitting, !privacy.busy else { return }
+        guard !submitting, !privacy.busy, privacy.retryAfter <= .now else { return }
         let secret = password
         let repeated = privacy.configured ? nil : confirmation
         clearFields()
@@ -118,7 +127,7 @@ struct PrivacySettingsView: View {
                 try await privacy.enter(window: window, password: secret, confirmation: repeated)
             } catch is CancellationError {
             } catch {
-                self.error = privacy.retryAfter > .now ? L10n.text("尝试次数过多，请在 30 秒后重试。")
+                self.error = privacy.retryAfter > .now ? nil
                     : (error as? PrivacyError ?? .unavailable).localizedDescription
             }
         }

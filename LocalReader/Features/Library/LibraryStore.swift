@@ -479,7 +479,7 @@ final class LibraryStore {
         guard let link = original.archiveLink, let id = original.activeSourceID,
               var stored = try await repository.source(id: id) else { throw SevenZipFailure.invalid }
         let target = SevenZipSource(first: url, grants: [url])
-        guard target.isZIP || SevenZipSource.single(url) || (target.split && SevenZipSource.partBase(url) != nil)
+        guard target.isZIP || target.isRAR || SevenZipSource.single(url) || (target.split && SevenZipSource.partBase(url) != nil)
         else { throw SevenZipFailure.invalid }
         let rebound = try link.rebound(to: target).encode()
         var item = original

@@ -1,5 +1,5 @@
 {
-  "originHash" : "06de66ccb922a6e61047b9c8e3aea77fd4e390adf05e71c320d8b101dc7731d3",
+  "originHash" : "157963738d11eb70464041d2a462e27f99e444cb917f042f25367cff4b171f0d",
   "pins" : [
     {
       "identity" : "grdb.swift",
@@ -16,6 +16,14 @@
       "location" : "https://github.com/OlehKulykov/PLzmaSDK.git",
       "state" : {
         "revision" : "85e47662833ef0e368ba5323becd32d3427aa0c9"
+      }
+    },
+    {
+      "identity" : "unrar.swift",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/mtgto/Unrar.swift.git",
+      "state" : {
+        "revision" : "ad291067a05079da4f15aa223fc7bb21e883d40c"
       }
     },
     {

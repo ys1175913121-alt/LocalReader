@@ -3,7 +3,7 @@ import XCTest
 
 final class AppLanguageTests: XCTestCase {
     func testReleaseResourcesAreInAppBundle() throws {
-        XCTAssertEqual(AppMetadata.licenses.map(\.name), ["GRDB.swift", "ZIPFoundation", "PLzmaSDK"])
+        XCTAssertEqual(AppMetadata.licenses.map(\.name), ["GRDB.swift", "ZIPFoundation", "PLzmaSDK", "UnRAR"])
         for license in AppMetadata.licenses {
             XCTAssertTrue(license.text.contains("Permission is hereby granted"))
         }

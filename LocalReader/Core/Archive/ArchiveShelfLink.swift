@@ -59,7 +59,7 @@ struct ArchiveShelfLink: Codable, Sendable {
         let name = input.first.lastPathComponent
         let item = ShelfItem(id: id, bookmarkData: data, originalFileName: name,
                              displayName: book.title, fileFingerprint: fingerprint,
-                             format: book.isPDF ? .pdf : (input.isZIP ? .zip : .sevenZip), sourceKind: .archive,
+                             format: book.isPDF ? .pdf : (input.isZIP ? .zip : input.isRAR ? .rar : .sevenZip), sourceKind: .archive,
                              readerKind: book.isPDF ? .pdf : .imagePages, activeSourceID: sourceID,
                              status: .available, createdAt: .now)
         let source = ContentSource(id: sourceID, shelfItemID: id, kind: .archive,

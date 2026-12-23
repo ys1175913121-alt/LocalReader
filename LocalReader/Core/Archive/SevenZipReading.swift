@@ -4,13 +4,15 @@ import PLzmaSDK
 import ImageIO
 
 enum SevenZipFailure: LocalizedError, Equatable {
-    case missing(Int), incomplete, invalid, unlock, empty, disk, memory, unreadable
+    case missing(Int), missingWide(Int), incomplete, invalid, unlock, empty, disk, memory, unreadable
     case lockedPDF, damagedPDF
 
     var errorDescription: String? {
         switch self {
         case .missing(let number):
             L10n.text("无法读取分卷 %@。请检查文件是否齐全，或选择整个文件夹授权访问。", String(format: ".%03d", number))
+        case .missingWide(let number):
+            L10n.text("无法读取分卷 %@。请检查文件是否齐全，或选择整个文件夹授权访问。", String(format: ".%04d", number))
         case .incomplete: L10n.text("分卷不完整。请检查末卷是否下载完成、是否还有后续分卷，或选择所在文件夹授权。")
         case .memory: L10n.text("解压内容超出隐私阅读的内存上限。请使用较小的压缩包。")
         case .unreadable: L10n.text("没有可打开的书籍。请检查 PDF 是否损坏或另设了密码。")
@@ -38,20 +40,20 @@ struct SevenZipCatalogue: Sendable {
     let books: [Book]
     fileprivate let source: SevenZipSource
     private let password: String
-    private let zip: LockedZIP?
+    private let paged: PagedArchive?
 
-    init(books: [Book], source: SevenZipSource, password: String, zip: LockedZIP? = nil) {
+    init(books: [Book], source: SevenZipSource, password: String, paged: PagedArchive? = nil) {
         self.books = books
         self.source = source
         self.password = password
-        self.zip = zip
+        self.paged = paged
     }
     var hasPassword: Bool { !password.isEmpty }
     func remember(for id: UUID) async throws { try await ArchiveKeychain.save(password, id: id) }
 
     func read(_ book: Book, isPrivate: Bool, progress: ArchiveProgress) async throws -> SevenZipBooks {
         guard books.contains(book) else { throw SevenZipFailure.invalid }
-        if let zip { return try await zip.open(book, isPrivate: isPrivate, progress: progress) }
+        if let paged { return try await paged.open(book, isPrivate: isPrivate, progress: progress) }
         return try await source.extractSelection(password: password, isPrivate: isPrivate,
                                                  selection: book, progress: progress)
     }
@@ -82,28 +84,41 @@ struct SevenZipSource: Identifiable, Sendable {
     let grants: [URL]
     var lastKnownPart = 0
     var isZIP: Bool { ["zip", "cbz"].contains(first.pathExtension.lowercased()) }
-    var split: Bool { first.pathExtension == "001" }
+    var isRAR: Bool { ["rar", "cbr"].contains(first.pathExtension.lowercased()) }
+    var split: Bool { ["001", "0001"].contains(first.pathExtension) }
 
     static func single(_ url: URL) -> Bool { ["7z", "cb7"].contains(url.pathExtension.lowercased()) }
 
     static func partBase(_ file: URL) -> URL? {
         let ext = file.pathExtension
-        guard ext.utf8.count == 3, ext.utf8.allSatisfy({ (48...57).contains($0) }),
-              ext != "000", single(file.deletingPathExtension()) else { return nil }
+        guard (3...4).contains(ext.utf8.count), ext.utf8.allSatisfy({ (48...57).contains($0) }),
+              ext.contains(where: { $0 != "0" }), single(file.deletingPathExtension()) else { return nil }
         return file.deletingPathExtension().standardizedFileURL
     }
 
     static func parts(_ files: [URL]) -> Self? {
         guard let file = files.first, let base = partBase(file),
               files.allSatisfy({ partBase($0) == base }) else { return nil }
-        return Self(first: files.first { $0.pathExtension == "001" } ?? base.appendingPathExtension("001"),
+        let widths = Set(files.compactMap { file -> Int? in
+            guard let n = Int(file.pathExtension), n < 1000 else { return nil }
+            return file.pathExtension.count
+        })
+        guard widths.count <= 1 else { return nil }
+        let suffix = widths.first == 3 ? "001" : "0001"
+        return Self(first: files.first { $0.pathExtension == suffix } ?? base.appendingPathExtension(suffix),
                     grants: files, lastKnownPart: files.compactMap { Int($0.pathExtension) }.max() ?? 0)
     }
 
     static func groups(_ files: [URL], folder: URL? = nil) -> [Self] {
         let partsOnly = files.filter { partBase($0) != nil }
         let groups = Dictionary(grouping: partsOnly) { $0.deletingPathExtension().standardizedFileURL }
-        return groups.values.compactMap { files -> Self? in
+        return groups.values.flatMap { files -> [[URL]] in
+            // Above 999 both schemes share names. Never attach a shared tail
+            // to a set when two first volumes have the same base name.
+            if parts(files) != nil { return [files] }
+            return [files.filter { $0.pathExtension.count == 3 },
+                    files.filter { $0.pathExtension.hasPrefix("0") && $0.pathExtension.count == 4 }]
+        }.compactMap { files -> Self? in
             guard let set = parts(files) else { return nil }
             guard let folder else { return set }
             return Self(first: set.first, grants: [folder], lastKnownPart: set.lastKnownPart)
@@ -135,11 +150,15 @@ struct SevenZipSource: Identifiable, Sendable {
     // a missing segment when there is evidence for it (or the first is absent).
     private func unavailable(_ n: Int) -> SevenZipFailure {
         if !split { return .invalid }
-        if n == 1 || n <= lastKnownPart { return .missing(n) }
+        let missing: SevenZipFailure = first.pathExtension.count == 4 ? .missingWide(n) : .missing(n)
+        if n == 1 || n <= lastKnownPart { return missing }
         let parent = first.deletingLastPathComponent()
         if let files = try? FileManager.default.contentsOfDirectory(at: parent, includingPropertiesForKeys: nil),
-           files.contains(where: { Self.partBase($0) == Self.partBase(first) && (Int($0.pathExtension) ?? 0) > n }) {
-            return .missing(n)
+           files.contains(where: {
+               guard Self.partBase($0) == Self.partBase(first), let number = Int($0.pathExtension), number > n else { return false }
+               return number >= 1000 || $0.pathExtension.count == first.pathExtension.count
+           }) {
+            return missing
         }
         return .incomplete
     }
@@ -152,8 +171,13 @@ struct SevenZipSource: Identifiable, Sendable {
         repeat {
             try Task.checkCancellation()
             let n = parts.count + 1
-            guard n <= 999 else { throw SevenZipFailure.invalid }
-            let path = n == 1 ? first : first.deletingPathExtension().appendingPathExtension(String(format: "%03d", n))
+            guard n <= 9999 else { throw SevenZipFailure.invalid }
+            let base = first.deletingPathExtension()
+            if n == 1000 {
+                let other = base.appendingPathExtension(first.pathExtension == "001" ? "0001" : "001")
+                guard !FileManager.default.fileExists(atPath: other.path) else { throw SevenZipFailure.invalid }
+            }
+            let path = n == 1 ? first : base.appendingPathExtension(String(format: "%0*d", first.pathExtension.count, n))
             let url = urls[path.standardizedFileURL.path] ?? path
             guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey]),
                   values.isRegularFile == true, values.isSymbolicLink != true,
@@ -187,14 +211,14 @@ struct SevenZipSource: Identifiable, Sendable {
     func partCount() async throws -> Int {
         let scopes = grants.filter { $0.startAccessingSecurityScopedResource() }
         defer { scopes.forEach { $0.stopAccessingSecurityScopedResource() } }
-        if isZIP { return 1 }
+        if isZIP || isRAR { return 1 }
         return try volumes().urls.count
     }
 
     func preview(password: String) async throws -> SevenZipCatalogue {
-        if isZIP {
-            let archive = try LockedZIP(source: self, password: password)
-            return SevenZipCatalogue(books: archive.books, source: self, password: password, zip: archive)
+        if isZIP || isRAR {
+            let archive = try PagedArchive(source: self, password: password)
+            return SevenZipCatalogue(books: archive.books, source: self, password: password, paged: archive)
         }
         return try await withDecoder(password: password, progress: nil) { decoder, bytes in
             let books = try index(decoder, bytes: bytes).books
@@ -230,7 +254,15 @@ struct SevenZipSource: Identifiable, Sendable {
         defer { scopes.forEach { $0.stopAccessingSecurityScopedResource() } }
         let set = try volumes()
         do {
-            let streams = try set.urls.map { try InStream(path: PLzmaSDK.Path($0.path)) }
+            // PLzmaSDK opens all streams together. Map large sets read-only
+            // so the descriptor count stays bounded without a joined copy.
+            let streams = try set.urls.map { url -> InStream in
+                try Task.checkCancellation()
+                if set.urls.count > 64 {
+                    return try InStream(dataNoCopy: Data(contentsOf: url, options: .alwaysMapped))
+                }
+                return try InStream(path: PLzmaSDK.Path(url.path))
+            }
             let decoder = try PLzmaSDK.Decoder(stream: InStream(streams: streams), fileType: .sevenZ, delegate: progress)
             return try await withTaskCancellationHandler {
                 try Task.checkCancellation()
@@ -408,10 +440,10 @@ struct SevenZipBooks: Sendable {
     let skipped: [Skipped]
     let images: [URL: Data]
 
-    var zipLoader: (any ImagePageLoading)? = nil
+    var pageLoader: (any ImagePageLoading)? = nil
 
     var loader: any ImagePageLoading {
-        if let zipLoader { return zipLoader }
+        if let pageLoader { return pageLoader }
         if directory == nil { return PrivateArchivePages(images: images) }
         return UnifiedImagePageLoader(archiveCache: nil)
     }

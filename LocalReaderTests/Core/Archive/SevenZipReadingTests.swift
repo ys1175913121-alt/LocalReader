@@ -24,6 +24,94 @@ final class SevenZipReadingTests: XCTestCase {
         return url
     }
 
+    // RAR5 solid archives containing only two generated 1×1 PNGs. The test
+    // input is reproduced from the PNG signature and first chunk length.
+    func testEncryptedRAR5HeadersAndContents() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let signature: [UInt8] = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13]
+        let input = "测试" + signature.map { String(format: "%02x", $0) }.joined()
+        let samples = [
+            """
+            UmFyIRoHAQC3xriMIQQAAAEPvqfOO0yC2zL2IFwt1wGklHjigCfurQanFkSswaL4QYJqlgAZ4EKkyWbE
+            3Pti9ROQ2spTROQU/gN63GQubJFJfLQAgjsABVj7tlD3qxDUrDWojG7AQxQGQCGfI1IRpmCuVdPGbGYc
+            RQmxWvK6CTkDhNdWCIvr1gnITsANg4s26S3r3Y+RIg1xzxLfSSFmmMMT0Vu55eFB5VIyT8B7aW6CdRRH
+            SSBt9CGrInV53FrybbQD+WlJ9EdPLCmsnThDmTBUyVlMM1fYwbbWcK4PGW1dJ7GwL4GiDeoChYkZfE3I
+            dWuYWAVJNYMoWu62XeRTRLR1KH+d9mW2iLjIGP8YmwBW9+Bzbt0W69idIaRYttrQKeljhQ2uiYTHQAjg
+            w3wplw0a5kTnD9E/tLEtaX0TyDk8/xMPjAxkhFhQSfX3SmMqiidvUjMMDYBUggNB1yB5ATS1T+nTPhuK
+            oUL0zThW+wn4GUPTkOq/eQrwNB12uHWQVBGgFKUwE9SgCJ1ZiN2wq7cHvjt6arS0lqwizdY5lpXv4aSD
+            bMv+mleFonIyani96jK+j//BLL64j73Ab7Z1LfDjxq17B2ypakzOdZ+S
+            """,
+            """
+            UmFyIRoHAQAgtvoRCgEFBgQFAQGAgAA/FJJsXAIDPOAABMUApIMClGF7loAZAQ3ljbfkuowvMTAucG5n
+            MAEAAw9yRCv3dKrUCxfmqaMALFKqxLFYqaFZmVS9iUYA2/3/UwSkzZDC9vQnVh+tlwoDEzSfK2tvEMst
+            VioVxVLHHzjIXQIu+9tcp+3RFf7cs2TPkmnXtHaf6bmKBpG1qeDwly6JPMT019NAycuowYgK9VZz8W5t
+            ZR5/F4UGkq6omiFluL4BeHIGkztRK4VZpP9o4bbL+yQp902GYATm21sCAzyQAATFAKSDApRhe5bAGQEM
+            5Y235LqMLzIucG5nMAEAAw9yRCv3dKrUCxfmqaMALFKqKaZTm/iT1KDvrJfLo4Ov0gSkzZDC9vQnVh+t
+            lwoDEzSfK2tC7ckt6nzZvT7yjPDZGwd9d9TSix13VlEDBQQA
+            """
+        ]
+        for (index, sample) in samples.enumerated() {
+            let url = dir.appendingPathComponent(index == 0 ? "book.rar" : "book.CBR")
+            try XCTUnwrap(Data(base64Encoded: sample, options: .ignoreUnknownCharacters)).write(to: url)
+            let source = SevenZipSource(first: url, grants: [url])
+            XCTAssertTrue(source.isRAR)
+            do {
+                let preview = try await source.preview(password: UUID().uuidString)
+                let first = try XCTUnwrap(preview.books.first)
+                _ = try await preview.read(first, isPrivate: true, progress: ArchiveProgress())
+                XCTFail("Unexpected unlock")
+            } catch { XCTAssertEqual(error as? SevenZipFailure, .unlock) }
+            let list = try await source.preview(password: input)
+            XCTAssertEqual(list.books.count, 1)
+            let book = try XCTUnwrap(list.books.first)
+            XCTAssertTrue(book.title.contains("卷二"))
+            let result = try await list.read(book, isPrivate: index == 0, progress: ArchiveProgress())
+            XCTAssertNil(result.directory)
+            let comic = try XCTUnwrap(result.sessions.first)
+            XCTAssertEqual(comic.manifest.pages.count, 2)
+            for page in comic.manifest.pages {
+                let decoded = try await result.loader.loadPage(rootURL: comic.sourceURL, page: page,
+                                                              targetPixelSize: CGSize(width: 10, height: 10))
+                XCTAssertEqual(decoded.cgImage.width, 1)
+            }
+        }
+    }
+
+    func testWidePartsAndMissingNumber() throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let first = dir.appendingPathComponent("book.7z.0001")
+        let next = dir.appendingPathComponent("book.7z.0003")
+        let short = dir.appendingPathComponent("book.7z.001")
+        XCTAssertNil(SevenZipSource.partBase(dir.appendingPathComponent("book.7z.0000")))
+        XCTAssertNil(SevenZipSource.parts([short, first]))
+        XCTAssertEqual(SevenZipSource.groups([first, next, short]).count, 2)
+        let data = try archive([("book.pdf", Data(contentsOf: SampleBook.moon.url))], key: UUID().uuidString)
+        try data.prefix(100).write(to: first)
+        let set = try XCTUnwrap(SevenZipSource.parts([next, first]))
+        XCTAssertThrowsError(try set.volumes()) { XCTAssertEqual($0 as? SevenZipFailure, .missingWide(2)) }
+    }
+
+    func testThousandPartsAndWideStart() async throws {
+        let dir = try folder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let key = UUID().uuidString
+        let data = try archive([("book.pdf", Data(contentsOf: SampleBook.moon.url))], key: key)
+        for (width, count) in [(3, 1001), (4, 2)] {
+            let base = dir.appendingPathComponent("book-\(width).7z")
+            for index in 0..<count {
+                let url = base.appendingPathExtension(String(format: "%0*d", width, index + 1))
+                try data[index * data.count / count..<(index + 1) * data.count / count].write(to: url)
+            }
+            let source = try XCTUnwrap(SevenZipSource.folder(dir, matching: base.lastPathComponent + (width == 3 ? ".001" : ".0001")))
+            XCTAssertEqual(try source.volumes().urls.count, count)
+            let list = try await source.preview(password: key)
+            let result = try await list.read(XCTUnwrap(list.books.first), isPrivate: true, progress: ArchiveProgress())
+            XCTAssertEqual(result.sessions.count, 1)
+        }
+    }
+
     func testSplitEncryptedPDFsAndOneGrantForParent() async throws {
         let dir = try folder()
         defer { try? FileManager.default.removeItem(at: dir) }

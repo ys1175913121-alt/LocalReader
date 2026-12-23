@@ -123,7 +123,7 @@ struct SevenZipView: View {
                                     Button("选择压缩包", systemImage: "chevron.left") { cleanUp(); back() }
                                         .frame(minHeight: 44).accessibilityIdentifier("seven-back")
                                 } else {
-                                    Label(source.isZIP ? "ZIP" : "7Z", systemImage: "doc.zipper").font(.headline)
+                                    Label(source.isZIP ? "ZIP" : source.isRAR ? "RAR" : "7Z", systemImage: "doc.zipper").font(.headline)
                                 }
                                 Spacer()
                                 Button("关闭", action: close)
@@ -293,7 +293,7 @@ struct SevenZipView: View {
 
     private func contents(_ list: SevenZipCatalogue) -> some View {
         LazyVStack(alignment: .leading, spacing: 12) {
-            Text(source.isZIP ? LocalizedStringKey("漫画按页读取，PDF 按分册打开。") : LocalizedStringKey("选择一本书，仅解压所选分册。"))
+            Text(source.isZIP || source.isRAR ? LocalizedStringKey("漫画按页读取，PDF 按分册打开。") : LocalizedStringKey("选择一本书，仅解压所选分册。"))
                 .font(.subheadline).foregroundStyle(.secondary)
             if list.hasPassword && savedItem == nil { rememberOption }
             ForEach(list.books) { book in

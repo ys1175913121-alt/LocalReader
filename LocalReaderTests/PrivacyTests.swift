@@ -10,6 +10,45 @@ final class PrivacyTests: XCTestCase {
         return url
     }
 
+    func testRetryDeadlineSurvivesRecreationAndResetsOnSuccessAndDeletion() async throws {
+        let dir = try temp()
+        let window = UUID()
+        var clock = Date.now
+        func controller() -> PrivacyController {
+            PrivacyController(support: dir, publicRoot: dir, now: { clock })
+        }
+        let vault = PrivateVault(support: dir)
+        let secret = UUID().uuidString
+        _ = try vault.open(password: secret, confirmation: secret, id: window)
+        vault.close(id: window)
+        func rejected(_ controller: PrivacyController, input: String) async throws {
+            do {
+                try await controller.enter(window: window, password: input, confirmation: nil)
+                XCTFail("Unexpected unlock")
+            } catch PrivacyError.invalidPassword {}
+        }
+        for _ in 0..<4 { try await rejected(controller(), input: UUID().uuidString) }
+        XCTAssertLessThan(controller().retryAfter, clock)
+        try await rejected(controller(), input: UUID().uuidString)
+        let deadline = try vault.attempts().load().deadline
+        XCTAssertEqual(deadline.timeIntervalSince(clock), 30, accuracy: 0.01)
+        clock = deadline.addingTimeInterval(-1)
+        try await rejected(controller(), input: secret)
+        clock = deadline
+        let unlocked = controller()
+        try await unlocked.enter(window: window, password: secret, confirmation: nil)
+        XCTAssertNotNil(unlocked.library(for: window))
+        let store = try vault.attempts()
+        XCTAssertEqual(try store.load().failures, 0)
+        unlocked.lock(window: window)
+        while unlocked.busy { await Task.yield() }
+        try store.save(.init(failures: 5, deadline: clock.addingTimeInterval(30)))
+        XCTAssertGreaterThan(controller().retryAfter, clock)
+        try controller().delete()
+        XCTAssertEqual(try store.load().failures, 0)
+        XCTAssertFalse(controller().configured)
+    }
+
     func testSetupConfirmationAndNoPublicScannerOverlap() throws {
         let folder = try temp()
         let root = folder.appendingPathComponent("Books")

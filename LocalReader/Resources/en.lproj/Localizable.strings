@@ -346,7 +346,7 @@
 "请设置至少 6 位的密码。" = "Use at least 6 characters.";
 "两次输入的密码不一致。" = "Passwords do not match.";
 "密码不正确，请重试。" = "Incorrect password. Try again.";
-"尝试次数过多，请在 30 秒后重试。" = "Too many attempts. Try again in 30 seconds.";
+"尝试次数过多，请在 %@ 秒后重试。" = "Too many attempts. Try again in %@ seconds.";
 "无法读写隐私书架，请检查本机存储。" = "Cannot access the private shelf. Check device storage.";
 "请先在另一个窗口锁定隐私书架。" = "Lock the private shelf in the other window first.";
 "普通书架会扫描这个位置。请先把文件移到其他目录，再从隐私书架导入。" = "The regular shelf scans this location. Move the files to another folder before importing privately.";
@@ -435,6 +435,7 @@
 "纸色" = "Paper";
 "夜间" = "Night";
 "输入密码阅读 ZIP" = "Open ZIP with password";
+"输入密码阅读 RAR" = "Open RAR with password";
 "点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Tap + to add a book to your shelf. Closing the archive clears progress for temporary books.";
 "隐私模式不保存压缩包密码，切到后台会锁定。" = "Private mode never saves archive passwords and locks in the background.";
 "使用生物识别打开" = "Open with biometrics";

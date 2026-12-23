@@ -34,6 +34,18 @@ final class PrivateVault: @unchecked Sendable {
 
     var exists: Bool { FileManager.default.fileExists(atPath: file.path) }
 
+    // The existing public salt is unique per vault and survives container moves.
+    func attempts() throws -> PrivacyAttempts {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let size = Self.header.count + Self.saltSize
+        guard let prefix = try handle.read(upToCount: size), prefix.count == size else {
+            throw PrivacyError.unavailable
+        }
+        return PrivacyAttempts(account: prefix.base64EncodedString(),
+                               fallback: file.deletingLastPathComponent().appendingPathComponent("attempts"))
+    }
+
     static func validate(_ password: String, confirmation: String) throws {
         guard password.trimmingCharacters(in: .whitespacesAndNewlines).count >= 6 else {
             throw PrivacyError.shortPassword

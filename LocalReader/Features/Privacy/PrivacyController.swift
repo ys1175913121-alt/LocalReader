@@ -54,14 +54,16 @@ final class PrivacyController {
     private(set) var active: ReaderLibrary?
     private var owner: UUID?
     private var opening: UUID?
-    private var failedAttempts = 0
+    private let now: () -> Date
     private(set) var retryAfter = Date.distantPast
 
-    init(support: URL, publicRoot: URL) {
+    init(support: URL, publicRoot: URL, now: @escaping () -> Date = { .now }) {
+        self.now = now
         let vault = PrivateVault(support: support)
         self.vault = vault
         self.publicRoot = publicRoot
         configured = vault.exists
+        if configured, let state = try? vault.attempts().load() { retryAfter = state.deadline }
     }
 
     func library(for window: UUID) -> ReaderLibrary? {
@@ -70,7 +72,10 @@ final class PrivacyController {
 
     func enter(window: UUID, password: String, confirmation: String?) async throws {
         guard !busy, active == nil else { throw PrivacyError.busy }
-        guard Date.now >= retryAfter else { throw PrivacyError.invalidPassword }
+        let attempts = try configured ? vault.attempts() : nil
+        var state = try attempts?.load() ?? PrivacyAttempts.State()
+        retryAfter = max(retryAfter, state.deadline)
+        guard now() >= retryAfter else { throw PrivacyError.invalidPassword }
         busy = true
         let id = UUID()
         opening = window
@@ -87,13 +92,18 @@ final class PrivacyController {
                 vault.close(id: id)
                 throw CancellationError()
             }
-            failedAttempts = 0
+            do { try attempts?.clear() } catch {
+                vault.close(id: id)
+                throw PrivacyError.unavailable
+            }
             retryAfter = .distantPast
             owner = window
             active = ReaderLibrary(id: id, database: database, managedRoot: nil)
         } catch PrivacyError.invalidPassword {
-            failedAttempts += 1
-            if failedAttempts >= 5 { retryAfter = Date.now.addingTimeInterval(30) }
+            if state.failures < 5 { state.failures += 1 }
+            if state.failures >= 5 { state.deadline = now().addingTimeInterval(30) }
+            retryAfter = state.deadline
+            try attempts?.save(state)
             throw PrivacyError.invalidPassword
         }
     }
@@ -113,10 +123,11 @@ final class PrivacyController {
 
     func delete() throws {
         guard !busy, active == nil else { throw PrivacyError.busy }
+        let attempts = try? vault.attempts()
         try vault.delete()
+        try? attempts?.clear()
         configured = false
         retryAfter = .distantPast
-        failedAttempts = 0
     }
 }
 

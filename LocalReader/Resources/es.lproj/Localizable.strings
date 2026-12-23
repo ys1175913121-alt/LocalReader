@@ -346,7 +346,7 @@
 "请设置至少 6 位的密码。" = "Usa al menos 6 caracteres.";
 "两次输入的密码不一致。" = "Las contraseñas no coinciden.";
 "密码不正确，请重试。" = "Contraseña incorrecta. Inténtalo de nuevo.";
-"尝试次数过多，请在 30 秒后重试。" = "Demasiados intentos. Espera 30 segundos.";
+"尝试次数过多，请在 %@ 秒后重试。" = "Demasiados intentos. Espera %@ segundos.";
 "无法读写隐私书架，请检查本机存储。" = "No se puede acceder a la estantería privada. Revisa el almacenamiento.";
 "请先在另一个窗口锁定隐私书架。" = "Primero bloquea la estantería privada en la otra ventana.";
 "普通书架会扫描这个位置。请先把文件移到其他目录，再从隐私书架导入。" = "La biblioteca normal escanea esta ubicación. Mueve los archivos a otra carpeta antes de importarlos.";
@@ -435,6 +435,7 @@
 "纸色" = "Papel";
 "夜间" = "Noche";
 "输入密码阅读 ZIP" = "Abrir ZIP con contraseña";
+"输入密码阅读 RAR" = "Abrir RAR con contraseña";
 "点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Pulsa + para añadir un libro. Al cerrar el archivo se borra el progreso de las lecturas temporales.";
 "隐私模式不保存压缩包密码，切到后台会锁定。" = "El modo privado no guarda contraseñas y se bloquea en segundo plano.";
 "使用生物识别打开" = "Abrir con biometría";

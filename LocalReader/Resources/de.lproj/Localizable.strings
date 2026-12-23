@@ -346,7 +346,7 @@
 "请设置至少 6 位的密码。" = "Mindestens 6 Zeichen eingeben.";
 "两次输入的密码不一致。" = "Die Passwörter stimmen nicht überein.";
 "密码不正确，请重试。" = "Falsches Passwort. Bitte erneut versuchen.";
-"尝试次数过多，请在 30 秒后重试。" = "Zu viele Versuche. Bitte 30 Sekunden warten.";
+"尝试次数过多，请在 %@ 秒后重试。" = "Zu viele Versuche. Bitte %@ Sekunden warten.";
 "无法读写隐私书架，请检查本机存储。" = "Kein Zugriff auf das private Regal. Gerätespeicher prüfen.";
 "请先在另一个窗口锁定隐私书架。" = "Das private Regal zuerst im anderen Fenster sperren.";
 "普通书架会扫描这个位置。请先把文件移到其他目录，再从隐私书架导入。" = "Das normale Regal durchsucht diesen Ordner. Dateien vor dem privaten Import verschieben.";
@@ -435,6 +435,7 @@
 "纸色" = "Papier";
 "夜间" = "Nacht";
 "输入密码阅读 ZIP" = "ZIP mit Passwort öffnen";
+"输入密码阅读 RAR" = "RAR mit Passwort öffnen";
 "点分册旁的加号加入书架。临时阅读的进度只保留到关闭压缩包。" = "Mit + ein Buch ins Regal stellen. Beim Schließen des Archivs geht der Lesestand temporär geöffneter Bücher verloren.";
 "隐私模式不保存压缩包密码，切到后台会锁定。" = "Im privaten Modus werden keine Archivpasswörter gespeichert. Im Hintergrund wird die Ansicht gesperrt.";
 "使用生物识别打开" = "Biometrisch öffnen";
