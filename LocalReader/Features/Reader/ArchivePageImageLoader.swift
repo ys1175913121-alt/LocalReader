@@ -102,7 +102,9 @@ struct ArchivePageImageLoader: ImagePageLoading, Sendable {
             throw ArchivePageLoadingError.invalidEntryPath
         }
 
-        guard let cache else {
+        // The built-in comic can change between builds at the same app path.
+        // Avoid redisplaying extracted pages from an older sample.
+        guard let cache, rootURL != (try? SampleBook.night.url) else {
             return try inMemoryPage(url: rootURL, path: entryPath, size: Int(ceil(maximumPixelSize)))
         }
         let key = Self.cacheKey(archiveURL: rootURL, page: page, entryPath: entryPath)

@@ -236,6 +236,7 @@ struct DirectoryImportService: Sendable {
         rebound.indexStatus = .ready
 
         source.bookmarkData = inspection.bookmarkData
+        source.managedRelativePath = nil
         source.displayLocation = url.lastPathComponent
         source.availability = .available
         source.updatedAt = .now

@@ -1,5 +1,9 @@
 import Foundation
 
+struct CategoryNameError: LocalizedError {
+    var errorDescription: String? { L10n.text("请使用非空且不重复的分类名称。") }
+}
+
 struct ShelfFolder: Identifiable, Equatable, Sendable {
     let id: UUID
     var name: String

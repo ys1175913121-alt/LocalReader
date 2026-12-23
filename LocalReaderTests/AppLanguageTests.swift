@@ -2,6 +2,20 @@ import XCTest
 @testable import LocalReader
 
 final class AppLanguageTests: XCTestCase {
+    func testReleaseResourcesAreInAppBundle() throws {
+        XCTAssertEqual(AppMetadata.licenses.map(\.name), ["GRDB.swift", "ZIPFoundation"])
+        for license in AppMetadata.licenses {
+            XCTAssertTrue(license.text.contains("Permission is hereby granted"))
+        }
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "PrivacyInfo", withExtension: "xcprivacy"))
+        let plist = try PropertyListSerialization.propertyList(from: Data(contentsOf: url), format: nil)
+        let manifest = try XCTUnwrap(plist as? [String: Any])
+        XCTAssertEqual(manifest["NSPrivacyTracking"] as? Bool, false)
+        let apis = try XCTUnwrap(manifest["NSPrivacyAccessedAPITypes"] as? [[String: Any]])
+        let reasons = apis.flatMap { $0["NSPrivacyAccessedAPITypeReasons"] as? [String] ?? [] }
+        XCTAssertTrue(Set(["CA92.1", "C617.1", "3B52.1"]).isSubset(of: reasons))
+    }
+
     func testSystemUsesFirstSupportedLanguageAndRespectsChineseScript() {
         for (tag, language) in [("zh-HK", AppLanguage.traditional), ("zh-TW", .traditional),
                                 ("zh-Hans-HK", .simplified), ("zh-CN", .simplified), ("fr-CA", .french),

@@ -293,7 +293,7 @@ final class LibraryStoreTests: XCTestCase {
         let id = try XCTUnwrap(store.items.first?.id)
         let folder = ShelfFolder(name: "收藏", sortOrder: 0)
 
-        try await store.create(folder: folder)
+        try await store.saveCategory(folder)
         try await store.rename(itemID: id, to: "新名称")
         try await store.move(itemIDs: [id], to: folder.id)
 
@@ -309,7 +309,7 @@ final class LibraryStoreTests: XCTestCase {
         let folder = ShelfFolder(name: "待读", sortOrder: 0)
 
         try await store.load()
-        try await store.create(folder: folder)
+        try await store.saveCategory(folder)
         try await store.move(itemIDs: [first.id, second.id], to: folder.id)
 
         let movedItems = store.items.filter { [first.id, second.id].contains($0.id) }

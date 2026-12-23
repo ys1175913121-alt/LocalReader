@@ -2,6 +2,29 @@ import XCTest
 
 @MainActor
 final class LanguageUITests: XCTestCase {
+    func testOfflinePolicySupportAndLicenses() throws {
+#if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-with-samples", "-reset-library", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        XCTAssertTrue(app.buttons["open-settings"].waitForExistence(timeout: 8))
+        app.buttons["open-settings"].tap()
+        for (id, heading, content) in [("policy", "隐私政策", "policy.overview"),
+                                       ("support", "技术支持", "support.files"),
+                                       ("licenses", "开源许可", "GRDB.swift")] {
+            let row = app.buttons["settings-" + id]
+            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            if !row.isHittable { app.swipeUp() }
+            row.tap()
+            XCTAssertTrue(app.staticTexts[content].waitForExistence(timeout: 4))
+            app.navigationBars[heading].buttons.firstMatch.tap()
+        }
+#else
+        throw XCTSkip("Use a fresh simulator for this fixture.")
+#endif
+    }
+
     func testLanguageChangesImmediatelyAndSurvivesRelaunch() throws {
 #if targetEnvironment(simulator)
         continueAfterFailure = false

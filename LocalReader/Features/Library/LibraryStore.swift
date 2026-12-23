@@ -148,6 +148,40 @@ final class LibraryStore {
     }
     var lastError: String?
     var syncSummary: String?
+    var missingCount = 0
+    var uncertainCount = 0
+    var hasNameMatches = false
+
+    func checkForNameMatches(imported: Set<UUID>) {
+        guard !imported.isEmpty else { return }
+        let groups = Dictionary(grouping: items.filter { $0.sample == nil }, by: LibraryInspection.nameKey)
+        hasNameMatches = groups.values.contains { group in
+            group.count > 1 && group.contains { imported.contains($0.id) }
+        }
+    }
+
+    func inspectLibrary(full: Bool) async throws -> LibraryReport {
+        let report = try await LibraryInspection(repository: repository, managedRoot: mutationService?.rootURL)
+            .scan(items: items, managedPaths: managedPathsByItemID, full: full)
+        try Task.checkCancellation()
+        if !report.changes.isEmpty {
+            try await repository.applySourceChecks(report.changes)
+            try await load()
+        }
+        return report
+    }
+
+    func checkOnOpen() async {
+        let previous = Set(items.map(\.id))
+        await synchronize()
+        guard !Task.isCancelled else { return }
+        checkForNameMatches(imported: Set(items.map(\.id)).subtracting(previous))
+        do {
+            let report = try await inspectLibrary(full: false)
+            missingCount = report.missing.count
+            uncertainCount = report.uncertain.count
+        } catch { report(error) }
+    }
 
     init(
         repository: any ShelfRepository,
@@ -357,9 +391,26 @@ final class LibraryStore {
         try await load()
     }
 
-    func create(folder: ShelfFolder) async throws {
-        try await repository.save(folder: folder)
+    func saveCategory(_ folder: ShelfFolder, adding: Set<UUID> = [], removing: Set<UUID> = []) async throws {
+        try await repository.save(folder: folder, adding: adding, removing: removing)
         try await load()
+    }
+
+    func deleteCategory(_ folder: ShelfFolder) async throws {
+        try await repository.deleteFolder(id: folder.id)
+        try await load()
+        if selectedScope == .folder(folder.id) { selectedScope = .all }
+    }
+
+    var currentCategory: ShelfFolder? {
+        guard selectedManagedPath == nil, case .folder(let id) = selectedScope else { return nil }
+        return folders.first { $0.id == id }
+    }
+
+    var categoryCounts: [UUID: Int] {
+        items.reduce(into: [:]) { counts, item in
+            if let id = item.folderID { counts[id, default: 0] += 1 }
+        }
     }
 
     func rename(itemID: UUID, to name: String) async throws {

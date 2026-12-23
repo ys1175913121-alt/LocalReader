@@ -19,6 +19,7 @@ struct FileGrid: View {
     @Binding var sort: ShelfSort
     let onRename: (ShelfItem) -> Void
     let onMoveManagedFile: (ShelfItem) -> Void
+    let onNewCategory: (ShelfItem) -> Void
     let onMove: (ShelfItem, UUID?) -> Void
     let onRemove: (ShelfItem) -> Void
 
@@ -39,6 +40,7 @@ struct FileGrid: View {
         sort: Binding<ShelfSort> = .constant(.newest),
         onRename: @escaping (ShelfItem) -> Void,
         onMoveManagedFile: @escaping (ShelfItem) -> Void = { _ in },
+        onNewCategory: @escaping (ShelfItem) -> Void = { _ in },
         onMove: @escaping (ShelfItem, UUID?) -> Void,
         onRemove: @escaping (ShelfItem) -> Void
     ) {
@@ -58,6 +60,7 @@ struct FileGrid: View {
         _sort = sort
         self.onRename = onRename
         self.onMoveManagedFile = onMoveManagedFile
+        self.onNewCategory = onNewCategory
         self.onMove = onMove
         self.onRemove = onRemove
     }
@@ -161,6 +164,10 @@ struct FileGrid: View {
                             .font(.subheadline.weight(.semibold))
                             .lineLimit(2)
                             .truncationMode(.middle)
+                        if let id = item.folderID, let category = folders.first(where: { $0.id == id }) {
+                            Label(category.name, systemImage: "tag.fill")
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
                         if item.status == .unavailable {
                             Label("重新定位", systemImage: "exclamationmark.triangle")
                                 .font(.caption)
@@ -194,7 +201,8 @@ struct FileGrid: View {
             .modifier(FileActions(
                 item: item, folders: folders, managedRelativePath: managedPathsByItemID[item.id],
                 onRelocate: { onRelocate(item) }, onEdit: { onEdit(item) }, onRename: { onRename(item) },
-                onMoveManagedFile: { onMoveManagedFile(item) }, onMove: { onMove(item, $0) },
+                onMoveManagedFile: { onMoveManagedFile(item) }, onNewCategory: { onNewCategory(item) },
+                onMove: { onMove(item, $0) },
                 onRemove: { onRemove(item) }
             ))
             if let path = managedPathsByItemID[item.id] ?? item.directoryPath, path.contains("/") {

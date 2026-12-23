@@ -141,7 +141,7 @@ final class LibraryFlowUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["重命名文件"].waitForExistence(timeout: 2))
         XCTAssertTrue(app.buttons["移动到本地文件夹"].exists)
-        XCTAssertTrue(app.buttons["移动到书架文件夹"].exists)
+        XCTAssertTrue(app.buttons["归入分类"].exists)
     }
 
     func testManagedParentFolderCanBeSelectedWhenSidebarIsVisible() throws {
@@ -175,7 +175,7 @@ final class LibraryFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["menu-open-file"].exists)
         XCTAssertTrue(app.buttons["扫描“本地阅读”文件夹"].exists)
         XCTAssertTrue(app.buttons["menu-open-folder"].exists)
-        XCTAssertTrue(app.buttons["新建书架文件夹"].exists)
+        XCTAssertTrue(app.buttons["新建分类"].exists)
     }
 
     func testExternalFolderSkipsGuidanceAfterPreviousSelection() {
@@ -483,6 +483,167 @@ final class LibraryFlowUITests: XCTestCase {
 }
 
 extension LibraryFlowUITests {
+    func testDuplicateAndMissingReview() throws {
+#if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        let arguments = ["-ui-testing", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launchArguments = arguments + ["-reset-library", "-duplicate-fixture"]
+        app.launch()
+        let notice = app.buttons["library-review-notice"]
+        let check = app.buttons["library-check-duplicates"]
+        let remove = app.buttons["review-remove"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 8))
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        check.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(remove.label, "移除所选记录（1）")
+        let all = app.buttons["review-select-all"]
+        XCTAssertEqual(all.label, "全选")
+        all.tap()
+        XCTAssertEqual(remove.label, "移除所选记录（3）")
+        XCTAssertEqual(all.label, "取消全选")
+        all.tap()
+        XCTAssertFalse(remove.isEnabled)
+        app.buttons["review-select-names"].tap()
+        XCTAssertEqual(remove.label, "移除所选记录（2）")
+        all.tap()
+        XCTAssertEqual(remove.label, "移除所选记录（3）")
+        remove.tap()
+        app.buttons["移除记录"].tap()
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        app.terminate()
+        app.launchArguments = arguments + ["-remove-review-fixture"]
+        app.launch()
+        XCTAssertTrue(notice.waitForExistence(timeout: 8), app.debugDescription)
+        notice.tap()
+        XCTAssertTrue(remove.waitForExistence(timeout: 8), app.debugDescription)
+        XCTAssertEqual(remove.label, "移除所选记录（1）")
+        XCTAssertTrue(app.buttons["重新定位"].exists)
+        remove.tap()
+        app.buttons["移除记录"].tap()
+        XCTAssertTrue(check.waitForExistence(timeout: 5))
+        check.tap()
+        XCTAssertTrue(app.staticTexts["未发现重复或失效记录"].waitForExistence(timeout: 8), app.debugDescription)
+        app.terminate()
+        app.launchArguments = arguments + ["-reset-library"]
+        app.launch()
+#endif
+    }
+
+    func testCategoryCreationMembershipAndDeletion() throws {
+#if targetEnvironment(simulator)
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-with-samples", "-reset-library", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        let books = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'shelf-item-'"))
+        let choices = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'category-book-'"))
+        let add = app.buttons["category-add"]
+        XCTAssertTrue(app.buttons["desk-add-menu"].waitForExistence(timeout: 8))
+        app.buttons["desk-add-menu"].tap()
+        app.buttons["menu-new-category"].tap()
+        let name = app.textFields["category-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 4))
+        name.tap()
+        name.typeText("Weekend")
+        app.buttons["category-save"].tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertEqual(books.count, 0)
+        add.tap()
+        XCTAssertTrue(choices["月球旅店"].waitForExistence(timeout: 4))
+        choices["月球旅店"].tap()
+        choices["夜航线"].tap()
+        app.buttons["category-save"].tap()
+        XCTAssertTrue(books["夜航线"].waitForExistence(timeout: 5))
+        XCTAssertEqual(books.count, 2)
+        books["夜航线"].press(forDuration: 1)
+        app.buttons["移出分类"].tap()
+        XCTAssertTrue(books["夜航线"].waitForNonExistence(timeout: 4))
+        app.buttons["category-actions"].tap()
+        app.buttons["删除分类"].tap()
+        app.buttons["删除分类"].tap()
+        XCTAssertTrue(books["夜航线"].waitForExistence(timeout: 5))
+        XCTAssertEqual(books.count, 6)
+        XCTAssertFalse(add.exists)
+#else
+        throw XCTSkip("Sample library requires an isolated simulator.")
+#endif
+    }
+
+    func testDeskArrowKeys() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-with-samples", "-reset-library", "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        let cover = app.buttons["desk-cover-0"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+        let first = cover.label
+        let position = app.staticTexts["desk-position"]
+        func checkPosition(_ index: Int) {
+            let expected = NSPredicate(format: "label BEGINSWITH %@", String(index))
+            let changed = XCTNSPredicateExpectation(predicate: expected, object: position)
+            XCTAssertEqual(XCTWaiter.wait(for: [changed], timeout: 3), .completed)
+        }
+        checkPosition(1)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        checkPosition(6)
+        XCTAssertNotEqual(cover.label, first)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        checkPosition(1)
+        XCTAssertEqual(cover.label, first)
+        app.buttons["desk-next"].tap()
+        checkPosition(2)
+        let second = cover.label
+        app.buttons["desk-previous"].tap()
+        checkPosition(1)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        checkPosition(2)
+        XCTAssertEqual(cover.label, second)
+        app.buttons["desk-edit"].tap()
+        let field = app.descendants(matching: .any).matching(identifier: "book-title").firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 4))
+        field.tap()
+        app.typeKey(.leftArrow, modifierFlags: [])
+        app.buttons["取消"].tap()
+        checkPosition(2)
+        app.typeKey(.leftArrow, modifierFlags: [])
+        checkPosition(1)
+    }
+
+    func testArrowKeysFollowVisibleScreen() {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-ui-testing", "-with-samples", "-reset-library", "-reset-reader-settings",
+                               "-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+        app.launch()
+        let cover = app.buttons["desk-cover-0"]
+        XCTAssertTrue(cover.waitForExistence(timeout: 8))
+        let first = cover.label
+        app.buttons["desk-all-files"].tap()
+        let search = app.textFields["shelf-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        search.tap()
+        search.typeText("ac")
+        app.typeKey(.leftArrow, modifierFlags: [])
+        search.typeText("b")
+        XCTAssertEqual(search.value as? String, "abc")
+        app.buttons["取消"].tap()
+        app.typeKey(.rightArrow, modifierFlags: [])
+        app.buttons["return-home"].tap()
+        XCTAssertTrue(cover.waitForExistence(timeout: 4))
+        XCTAssertEqual(cover.label, first)
+        app.buttons["desk-read"].tap()
+        XCTAssertTrue(app.buttons["pdf-next-page"].waitForExistence(timeout: 5))
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertTrue(app.staticTexts["第 2 页，共 5 页"].waitForExistence(timeout: 4))
+        app.buttons["关闭阅读器"].tap()
+        XCTAssertTrue(cover.waitForExistence(timeout: 4))
+        XCTAssertEqual(cover.label, first)
+        app.typeKey(.rightArrow, modifierFlags: [])
+        XCTAssertNotEqual(cover.label, first)
+    }
+
     func testDeskSwitchAndRecentPDF() {
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
@@ -625,6 +786,8 @@ extension LibraryFlowUITests {
         if pad {
             XCUIDevice.shared.orientation = .landscapeLeft
             XCTAssertTrue(waitForLandscape(app, timeout: 6))
+            // The window reports its final size before the rotation animation finishes.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         }
         XCTAssertTrue(cover.label.contains("月球旅店"))
         XCTAssertTrue(down.isHittable)
@@ -643,7 +806,16 @@ extension LibraryFlowUITests {
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         next.tap()
         XCTAssertTrue(app.staticTexts["第 2 页，共 5 页"].waitForExistence(timeout: 4))
-        capture("reading")
+        if pad {
+            let center = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            center.tap()
+            XCTAssertTrue(next.waitForNonExistence(timeout: 4))
+            capture("reading")
+            center.tap()
+            XCTAssertTrue(next.waitForExistence(timeout: 4))
+        } else {
+            capture("reading")
+        }
         app.buttons["关闭阅读器"].tap()
         XCTAssertTrue(down.waitForExistence(timeout: 4))
         app.terminate()

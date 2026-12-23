@@ -110,7 +110,7 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
             )
         }
 
-        let sourcesByPath = Dictionary(
+        var sourcesByPath = Dictionary(
             uniqueKeysWithValues: managedSources.compactMap { source in
                 source.managedRelativePath.map { ($0, source) }
             }
@@ -120,6 +120,16 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
         var updatedCount = 0
         var skippedCount = 0
         var failures: [ManagedLibrarySyncFailure] = []
+        var rebound = Set<UUID>()
+        // An OS bookmark may already point to a renamed file. Match only a
+        // unique, unclaimed path in this scan, never a similar name or size.
+        var renamed = [String: [ContentSource]]()
+        for source in managedSources {
+            guard let old = source.managedRelativePath, !candidatePaths.contains(old),
+                  let data = source.bookmarkData,
+                  let url = try? fileImportService.bookmarkCoder.resolve(data: data).url else { continue }
+            renamed[url.standardizedFileURL.path, default: []].append(source)
+        }
 
         for candidate in candidates {
             if ignoredPaths.contains(candidate.relativePath) {
@@ -129,6 +139,28 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
 
             do {
                 let relativePath = try ManagedRelativePath(candidate.relativePath)
+                if sourcesByPath[candidate.relativePath] == nil,
+                   let matches = renamed[candidate.url.standardizedFileURL.path], matches.count == 1,
+                   var source = matches.first,
+                   var item = try await repository.item(id: source.shelfItemID),
+                   item.activeSourceID == source.id,
+                   (candidate.kind == .directory && source.kind == .imageDirectory)
+                    || (candidate.kind == .file && source.kind != .imageDirectory
+                        && FormatSniffer.knownFormat(forExtension: candidate.url.pathExtension) == item.format) {
+                    let data = try fileImportService.bookmarkCoder.encode(url: candidate.url)
+                    let custom = item.displayName != item.originalTitle
+                    item.rebindSource(originalFileName: candidate.url.lastPathComponent, bookmarkData: data,
+                                      fingerprint: item.fileFingerprint)
+                    if !custom { item.displayName = item.originalTitle }
+                    source.bookmarkData = data
+                    source.managedRelativePath = candidate.relativePath
+                    source.displayLocation = candidate.relativePath
+                    source.updatedAt = .now
+                    source.availability = .available
+                    try await repository.saveRelocation(item: item, source: source)
+                    sourcesByPath[candidate.relativePath] = source
+                    rebound.insert(source.id)
+                }
                 if let source = sourcesByPath[candidate.relativePath] {
                     guard let item = try await repository.item(id: source.shelfItemID) else {
                         throw ManagedLibrarySyncError.missingShelfItem
@@ -210,7 +242,7 @@ actor ManagedLibrarySyncService: ManagedLibrarySyncing {
         }
 
         for source in managedSources {
-            guard let relativePath = source.managedRelativePath,
+            guard !rebound.contains(source.id), let relativePath = source.managedRelativePath,
                   !candidatePaths.contains(relativePath)
             else {
                 continue

@@ -74,6 +74,11 @@ struct LocalReaderApp: App {
         let seedsHierarchy = arguments.contains("-managed-hierarchy-fixture")
         let seedsImageReader = arguments.contains("-image-reader-fixture")
         let seedsPDFReader = arguments.contains("-pdf-reader-fixture")
+        #if targetEnvironment(simulator)
+        if arguments.contains("-remove-review-fixture") {
+            try? FileManager.default.removeItem(at: documents.appendingPathComponent("测试资料/消失.pdf"))
+        }
+        #endif
         guard resetsLibrary || seedsHierarchy || seedsImageReader || seedsPDFReader else { return }
 
         let databaseURL = support.appendingPathComponent("library.sqlite")
@@ -89,6 +94,17 @@ struct LocalReaderApp: App {
         let pdfFixtureURL = documents.appendingPathComponent("测试PDF.pdf", isDirectory: false)
         try? FileManager.default.removeItem(at: pdfFixtureURL)
 
+        #if targetEnvironment(simulator)
+        if arguments.contains("-duplicate-fixture") {
+            for path in ["A/同名.pdf", "B/同名.pdf", "A/月刊.pdf", "B/月刊.pdf", "C/月刊.pdf", "消失.pdf"] {
+                let file = fixtureRoot.appendingPathComponent(path)
+                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                let label = path.hasSuffix("同名.pdf") ? "copy" : path
+                let data = "%PDF-1.4\n%\(label)\n%%EOF\n"
+                try? Data(data.utf8).write(to: file)
+            }
+        }
+        #endif
         if seedsHierarchy {
             let fixtureURL = fixtureRoot
                 .appendingPathComponent("第 1 章", isDirectory: true)

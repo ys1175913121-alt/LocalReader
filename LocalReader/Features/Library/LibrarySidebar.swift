@@ -8,6 +8,10 @@ enum LibrarySidebarSelection: Hashable {
 struct LibrarySidebar: View {
     @Binding var selection: LibrarySidebarSelection?
     let folders: [ShelfFolder]
+    let counts: [UUID: Int]
+    let newCategory: () -> Void
+    let editCategory: (ShelfFolder) -> Void
+    let deleteCategory: (ShelfFolder) -> Void
     let managedHierarchy: ManagedLibraryHierarchy
 
     var body: some View {
@@ -21,6 +25,20 @@ struct LibrarySidebar: View {
             Label("失联文件", systemImage: "exclamationmark.triangle")
                 .tag(LibrarySidebarSelection.scope(.unavailable))
 
+            Section("我的分类") {
+                ForEach(folders) { folder in
+                    Label(folder.name, systemImage: "tag")
+                        .badge(counts[folder.id, default: 0])
+                        .tag(LibrarySidebarSelection.scope(.folder(folder.id)))
+                        .contextMenu {
+                            Button("管理分类", systemImage: "pencil") { editCategory(folder) }
+                            Button("删除分类", systemImage: "trash", role: .destructive) { deleteCategory(folder) }
+                        }
+                }
+                Button("新建分类", systemImage: "plus", action: newCategory)
+                    .accessibilityIdentifier("sidebar-new-category")
+            }
+
             if !managedHierarchy.root.children.isEmpty {
                 Section("文件夹") {
                     ForEach(managedHierarchy.root.children) { node in
@@ -29,14 +47,6 @@ struct LibrarySidebar: View {
                 }
             }
 
-            if !folders.isEmpty {
-                Section("书架文件夹") {
-                    ForEach(folders) { folder in
-                        Label(folder.name, systemImage: "folder")
-                            .tag(LibrarySidebarSelection.scope(.folder(folder.id)))
-                    }
-                }
-            }
         }
         .navigationTitle(L10n.text("目录"))
     }

@@ -19,7 +19,8 @@ protocol ShelfRepository: Sendable {
     func coverData(id: UUID, revision: String) async throws -> Data?
     func saveStatistics(id: UUID, fingerprint: String, statistics: BookStatistics) async throws
     func recordReading(itemID: UUID, progress: ReadingProgress, at date: Date) async throws
-    func save(folder: ShelfFolder) async throws
+    func save(folder: ShelfFolder, adding: Set<UUID>, removing: Set<UUID>) async throws
+    func deleteFolder(id: UUID) async throws
     func save(importedContent: ImportedShelfContent) async throws
     func saveDirectoryBooks(_ books: [ImportedShelfContent], replacing: UUID?) async throws
     func saveRelocation(item: ShelfItem, source: ContentSource) async throws
@@ -29,6 +30,7 @@ protocol ShelfRepository: Sendable {
         manifest: PageManifest?
     ) async throws
     func markUnavailable(itemID: UUID) async throws
+    func applySourceChecks(_ checks: [SourceCheck]) async throws
     func markManagedSourceAvailable(itemID: UUID) async throws
     func item(id: UUID) async throws -> ShelfItem?
     func source(id: UUID) async throws -> ContentSource?
@@ -121,9 +123,29 @@ struct GRDBShelfRepository: ShelfRepository {
         try record.save(db)
     }
 
-    func save(folder: ShelfFolder) async throws {
+    func save(folder: ShelfFolder, adding: Set<UUID> = [], removing: Set<UUID> = []) async throws {
         try await database.write { db in
+            let key = folder.id.uuidString.lowercased()
+            let others = try String.fetchAll(db, sql: "SELECT name FROM shelfFolder WHERE id <> ?", arguments: [key])
+            guard !folder.name.isEmpty, !others.contains(where: {
+                $0.localizedCaseInsensitiveCompare(folder.name) == .orderedSame
+            }) else { throw CategoryNameError() }
             try ShelfFolderRecord(folder).save(db)
+            for id in removing {
+                try db.execute(sql: "UPDATE shelfItem SET folderID = NULL WHERE id = ? AND folderID = ?",
+                               arguments: [id.uuidString.lowercased(), key])
+            }
+            for id in adding {
+                try db.execute(sql: "UPDATE shelfItem SET folderID = ? WHERE id = ?",
+                               arguments: [key, id.uuidString.lowercased()])
+            }
+        }
+    }
+
+    func deleteFolder(id: UUID) async throws {
+        try await database.write { db in
+            // shelfItem.folderID uses ON DELETE SET NULL. Books and sources are untouched.
+            _ = try ShelfFolderRecord.deleteOne(db, key: id.uuidString.lowercased())
         }
     }
 
@@ -244,6 +266,42 @@ struct GRDBShelfRepository: ShelfRepository {
             try PageManifestRecord(manifest).save(db)
             for page in manifest.pages {
                 try PageRecordRow(page).insert(db)
+            }
+        }
+    }
+
+    func applySourceChecks(_ checks: [SourceCheck]) async throws {
+        guard !checks.isEmpty else { return }
+        try await database.write { db in
+            for check in checks {
+                try Task.checkCancellation()
+                let id = check.item.id.uuidString.lowercased()
+                // Read the current row inside the transaction. A reader may have saved
+                // progress or edited the title while the file provider was responding.
+                guard var item = try ShelfItemRecord.fetchOne(db, key: id)?.domain(),
+                      item.bookmarkData == check.item.bookmarkData,
+                      item.activeSourceID == check.item.activeSourceID,
+                      let sourceID = item.activeSourceID,
+                      var source = try ContentSourceRecord.fetchOne(db, key: sourceID.uuidString.lowercased())?.domain(),
+                      source.shelfItemID == item.id, source.managedRelativePath == nil else { continue }
+                if check.missing {
+                    item.status = .unavailable
+                    source.availability = .unavailable
+                } else if let bookmark = check.bookmark {
+                    let keepTitle = item.displayName != item.originalTitle
+                    item.rebindSource(originalFileName: check.newName ?? item.originalFileName,
+                                      bookmarkData: bookmark, fingerprint: item.fileFingerprint)
+                    if !keepTitle, check.newName != nil { item.displayName = item.originalTitle }
+                    source.bookmarkData = bookmark
+                    source.availability = .available
+                    if let name = check.newName {
+                        let parent = (source.displayLocation as NSString).deletingLastPathComponent
+                        source.displayLocation = parent.isEmpty ? name : parent + "/" + name
+                    }
+                }
+                source.updatedAt = .now
+                try ShelfItemRecord(item).update(db)
+                try ContentSourceRecord(source).update(db)
             }
         }
     }

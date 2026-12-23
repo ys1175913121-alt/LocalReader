@@ -31,7 +31,8 @@ struct RelocationService: Sendable {
         if let sourceID = rebound.activeSourceID,
            var contentSource = try await repository.source(id: sourceID) {
             contentSource.bookmarkData = source.bookmarkData
-            contentSource.displayLocation = url.lastPathComponent
+            contentSource.managedRelativePath = nil
+        contentSource.displayLocation = url.lastPathComponent
             contentSource.availability = .available
             contentSource.updatedAt = .now
             try await repository.saveRelocation(item: rebound, source: contentSource)

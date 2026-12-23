@@ -66,13 +66,15 @@ struct FileImportService: Sendable {
         try await open(url: url, mode: mode, managedRelativePath: nil)
     }
 
-    func addArchiveFolders(url: URL) async throws {
+    @discardableResult
+    func addArchiveFolders(url: URL) async throws -> [UUID] {
         let content = try await folderContent(url: url, displayPath: url.lastPathComponent)
         guard content.item.format.isComicArchive, let manifest = content.manifest else {
             throw ArchiveReadError.unreadableArchive
         }
         let books = try DirectoryBooks.split(item: content.item, source: content.source, manifest: manifest)
         try await repository.saveDirectoryBooks(books.map(\.content), replacing: nil)
+        return books.map { $0.content.item.id }
     }
 
     func importManagedFile(

@@ -24,6 +24,8 @@ struct LibraryView: View {
     @State private var showFolderPickerGuidance = false
     @State private var importTask: Task<Void, Never>?
     @State private var importWarning: String?
+    @State private var review: LibraryReviewMode?
+    @State private var reviewRelocation: ShelfItem?
     @State private var relocatingItem: ShelfItem?
     @State private var showRelocationPicker = false
     @State private var renamingItem: ShelfItem?
@@ -36,7 +38,9 @@ struct LibraryView: View {
     @FocusState private var searching: Bool
     @AppStorage("library.sort") private var savedSort = ShelfSort.newest
     @State private var movingManagedItem: ShelfItem?
-    @State private var showNewFolder = false
+    @State private var categoryDraft: CategoryDraft?
+    @State private var deletingCategory: ShelfFolder?
+    @State private var categoryNotice: String?
     @State private var pendingSelection = ImportSelection()
     @State private var showOpenMode = false
     @State private var temporaryFile: OpenedFile?
@@ -48,7 +52,6 @@ struct LibraryView: View {
     @State private var isPreparingReader = false
     @State private var isSelectionMode = false
     @State private var selectedItemIDs: Set<UUID> = []
-    @State private var showBatchMovePicker = false
     @State private var showBatchRemovalConfirmation = false
     @State private var showSettings = false
     @Environment(\.horizontalSizeClass) private var widthClass
@@ -114,7 +117,7 @@ struct LibraryView: View {
         }
     }
 
-    var body: some View {
+    private var libraryPages: some View {
         Group {
             if showDesk && !ready {
                 WelcomePaper().ignoresSafeArea().overlay { ProgressView("正在整理书架") }
@@ -132,6 +135,14 @@ struct LibraryView: View {
         }
         .tint(showDesk ? WelcomePaper.ink : libraryTint)
         .preferredColorScheme(libraryPage.isEnabled && !showDesk && !isWelcome ? nil : .light)
+        .sheet(item: $review, onDismiss: {
+            if let item = reviewRelocation {
+                reviewRelocation = nil
+                relocate(item)
+            }
+        }) { mode in
+            LibraryReview(store: store, mode: mode) { reviewRelocation = $0 }
+        }
         .sheet(item: $editingItem) { book in
             BookEditor(item: book, loader: shelfCoverLoader, store: store)
         }
@@ -195,6 +206,7 @@ struct LibraryView: View {
                             _ = try await relocation.rebind(item: item, to: url)
                         }
                         try await store.refreshAfterRelocation()
+                        await store.checkOnOpen()
                     }
                 },
                 onCancel: {
@@ -281,14 +293,23 @@ struct LibraryView: View {
                 }
             }
         }
-        .sheet(isPresented: $showNewFolder) {
-            NewFolderSheet { name in
-                perform {
-                    try await store.create(
-                        folder: ShelfFolder(name: name, sortOrder: store.folders.count)
-                    )
-                }
+        .sheet(item: $categoryDraft) { draft in
+            CategoryEditor(draft: draft, store: store) { folder in
+                endSelectionMode()
+                enterFiles(.folder(folder.id))
             }
+        }
+        .confirmationDialog(
+            L10n.text("删除分类"),
+            isPresented: Binding(get: { deletingCategory != nil }, set: { if !$0 { deletingCategory = nil } }),
+            titleVisibility: .visible, presenting: deletingCategory
+        ) { folder in
+            Button("删除分类", role: .destructive) {
+                perform { try await store.deleteCategory(folder) }
+            }
+            Button("取消", role: .cancel) {}
+        } message: { folder in
+            Text(L10n.text("删除「%@」后，书籍将回到未分类。原文件和阅读进度保留。", folder.name))
         }
         .sheet(item: $temporaryFile) { file in
             NavigationStack {
@@ -330,23 +351,6 @@ struct LibraryView: View {
             }
         }
         .confirmationDialog(
-            L10n.text("移动到文件夹"),
-            isPresented: $showBatchMovePicker,
-            titleVisibility: .visible
-        ) {
-            Button("未分类") {
-                moveSelectedItems(to: nil)
-            }
-            ForEach(store.folders) { folder in
-                Button(folder.name) {
-                    moveSelectedItems(to: folder.id)
-                }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text(L10n.text("将所选 %@ 项移动到指定文件夹。", String(selectedItemIDs.count)))
-        }
-        .confirmationDialog(
             L10n.text("从书架移除 %@ 项？", String(selectedItemIDs.count)),
             isPresented: $showBatchRemovalConfirmation,
             titleVisibility: .visible
@@ -368,7 +372,11 @@ struct LibraryView: View {
                         store.recordReading(itemID: session.id, progress: progress)
                     }
                 },
-                onClose: { readerSession = nil }
+                onClose: { readerSession = nil },
+                onReturnHome: hasBooks ? {
+                    readerSession = nil
+                    returnHome()
+                } : nil
             )
             .interactiveDismissDisabled()
         }
@@ -396,6 +404,26 @@ struct LibraryView: View {
                     )
                 }
             }
+        }
+        .overlay(alignment: .top) {
+            if let categoryNotice {
+                Label(categoryNotice, systemImage: "checkmark.circle.fill")
+                    .font(.subheadline.bold()).padding(.horizontal, 18).padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule()).padding(.top, 12)
+                    .allowsHitTesting(false)
+                    .task(id: categoryNotice) {
+                        do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                        self.categoryNotice = nil
+                    }
+            }
+        }
+    }
+
+    var body: some View {
+        libraryPages
+        .onChange(of: hasBooks) { _, available in if !available { showDesk = false } }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if ready && !isSelectionMode && review == nil && importTask == nil { reviewNotice }
         }
         .safeAreaInset(edge: .bottom) {
             if store.syncSummary != nil || (isSelectionMode && !selectedItemIDs.isEmpty) {
@@ -426,11 +454,17 @@ struct LibraryView: View {
                                 .font(.footnote)
                                 .lineLimit(1)
                             HStack(spacing: 12) {
-                                Button {
-                                    showBatchMovePicker = true
+                                Menu {
+                                    Button("新建分类", systemImage: "plus") {
+                                        categoryDraft = CategoryDraft(preselected: selectedItemIDs)
+                                    }
+                                    ForEach(store.folders) { folder in
+                                        Button(folder.name) { categorize(selectedItemIDs, folder.id) }
+                                    }
+                                    Divider()
+                                    Button("移出分类", systemImage: "tag.slash") { categorize(selectedItemIDs, nil) }
                                 } label: {
-                                    Label("移动到文件夹", systemImage: "folder")
-                                        .frame(maxWidth: .infinity)
+                                    Label("归入分类", systemImage: "tag").frame(maxWidth: .infinity)
                                 }
                                 .accessibilityIdentifier("batch-move-library-items")
                                 Button {
@@ -459,8 +493,8 @@ struct LibraryView: View {
             await prepareLibrary()
         }
         .onChange(of: scenePhase) { _, phase in
-            guard ready, phase == .active, readerSession == nil, !store.isSynchronizing else { return }
-            Task { await store.synchronize() }
+            guard ready, phase == .active, readerSession == nil, review == nil, importTask == nil, !showRelocationPicker, !store.isSynchronizing else { return }
+            Task { await store.checkOnOpen() }
         }
         .task(id: showDesk) {
             guard showDesk, ready else { return }
@@ -533,7 +567,7 @@ struct LibraryView: View {
         guard !Task.isCancelled else { return }
         ready = true
         if isPrivate { showDesk = hasBooks } else if !hasBooks { showDesk = false }
-        await store.synchronize()
+        await store.checkOnOpen()
     }
 
     private var canSwipeHome: Bool {
@@ -542,9 +576,21 @@ struct LibraryView: View {
 
     private var hasBooks: Bool { store.items.contains { $0.status == .available } }
 
+    // ShelfPager keeps the desk mounted when browsing files.
+    private var deskKeysEnabled: Bool {
+        showDesk && ready && scenePhase == .active && !searching
+            && readerSession == nil && !isPreparingReader && !showSettings && editingItem == nil
+            && !showPicker && !showFolderPicker && !showFolderPickerGuidance && !showOpenMode
+            && review == nil && categoryDraft == nil && deletingCategory == nil && temporaryFile == nil && importTask == nil
+            && importWarning == nil && store.lastError == nil
+    }
+
     private var desk: some View {
         ReadingDesk(books: store.homeBooks, total: store.items.count, loader: shelfCoverLoader,
-                    selected: $deskSelection, open: startReader, edit: { editingItem = $0 },
+                    selected: $deskSelection, keysEnabled: deskKeysEnabled,
+                    open: startReader, edit: { editingItem = $0 },
+                    folders: store.folders, createCategory: { categoryDraft = CategoryDraft(preselected: [$0.id]) },
+                    categorize: { categorize([$0.id], $1) },
                     allFiles: { enterFiles(.all) }, recent: { enterFiles(.recent) }) {
             Button {
                 enterFiles(.all)
@@ -579,6 +625,9 @@ struct LibraryView: View {
                     LibrarySidebar(
                         selection: sidebarSelection,
                         folders: store.folders,
+                        counts: store.categoryCounts, newCategory: { categoryDraft = CategoryDraft() },
+                        editCategory: { categoryDraft = CategoryDraft(folder: $0) },
+                        deleteCategory: { deletingCategory = $0 },
                         managedHierarchy: store.browseHierarchy
                     )
                     .scrollContentBackground(.hidden)
@@ -629,6 +678,7 @@ struct LibraryView: View {
                 ScrollView {
                     if !isSelectionMode {
                         searchBar
+                        if !searching { categoryBar }
                         filters
                     }
                     VStack(spacing: 10) {
@@ -656,9 +706,8 @@ struct LibraryView: View {
                                 sort: store.selectedManagedPath == nil ? $store.sort : $store.directorySort,
                                 onRename: { renamingItem = $0 },
                                 onMoveManagedFile: { movingManagedItem = $0 },
-                                onMove: { item, folderID in
-                                    perform { try await store.move(itemIDs: [item.id], to: folderID) }
-                                },
+                                onNewCategory: { categoryDraft = CategoryDraft(preselected: [$0.id]) },
+                                onMove: { item, id in categorize([item.id], id) },
                                 onRemove: { pendingRemoval = $0 }
                             )
                         }
@@ -672,10 +721,10 @@ struct LibraryView: View {
                     }
                 }
                 .coordinateSpace(name: "fileBrowser")
-                .id(store.selectedManagedPath)
+                .id(sidebarSelection.wrappedValue)
                 .contentMargins(.horizontal, 20, for: .scrollContent)
                 .contentMargins(.vertical, 12, for: .scrollContent)
-                .refreshable { await store.synchronize() }
+                .refreshable { await store.checkOnOpen() }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if !isSelectionMode, !searching, let book = store.continueReading {
                         ResumeDock(book: book, loader: shelfCoverLoader,
@@ -732,6 +781,37 @@ struct LibraryView: View {
 
     private var isRecent: Bool { store.selectedScope == .recent && store.selectedManagedPath == nil }
 
+    private func startReview(_ mode: LibraryReviewMode) {
+        if mode == .duplicates { store.hasNameMatches = false }
+        store.missingCount = 0
+        store.uncertainCount = 0
+        review = mode
+    }
+
+    @ViewBuilder private var reviewNotice: some View {
+        let lost = store.missingCount > 0 || store.uncertainCount > 0
+        if lost || store.hasNameMatches {
+            HStack {
+                Button { startReview(lost ? .missing : .duplicates) } label: {
+                    if lost {
+                        Label(store.missingCount > 0
+                            ? L10n.text("找不到 %@ 份原文件，查看记录", String(store.missingCount))
+                            : L10n.text("部分文件暂时无法验证，查看记录"), systemImage: "exclamationmark.triangle")
+                    } else {
+                        Label("发现同名文件，查看并清理", systemImage: "doc.on.doc")
+                    }
+                }
+                .accessibilityIdentifier("library-review-notice")
+                Spacer()
+                Button {
+                    if lost { store.missingCount = 0; store.uncertainCount = 0 }
+                    else { store.hasNameMatches = false }
+                } label: { Image(systemName: "xmark").frame(width: 44, height: 44) }
+                .accessibilityLabel("关闭")
+            }.padding(.horizontal).font(.subheadline).background(.regularMaterial)
+        }
+    }
+
     private var searchBar: some View {
         HStack(spacing: 10) {
             HStack(spacing: 9) {
@@ -752,9 +832,46 @@ struct LibraryView: View {
             .background(libraryTint.opacity(0.055), in: RoundedRectangle(cornerRadius: 13))
             if searching {
                 Button("取消") { store.searchText = ""; searching = false }
+            } else if store.selectedScope == .all && store.selectedManagedPath == nil {
+                Button("查重", systemImage: "doc.on.doc") { startReview(.duplicates) }
+                    .fixedSize().frame(minHeight: 44).accessibilityIdentifier("library-check-duplicates")
+            } else if store.selectedScope == .unavailable {
+                Button("检查", systemImage: "arrow.clockwise") { startReview(.missing) }.fixedSize()
             }
         }
         .padding(.bottom, 3)
+    }
+
+    @ViewBuilder private var categoryBar: some View {
+        if let folder = store.currentCategory {
+            HStack {
+                Label(folder.name, systemImage: "tag.fill")
+                    .font(.headline).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                Button("添加书籍", systemImage: "plus") { categoryDraft = CategoryDraft(folder: folder) }
+                    .buttonStyle(.bordered).accessibilityIdentifier("category-add")
+                Menu {
+                    Button("管理分类", systemImage: "pencil") { categoryDraft = CategoryDraft(folder: folder) }
+                    Button("删除分类", systemImage: "trash", role: .destructive) { deletingCategory = folder }
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("管理分类").accessibilityIdentifier("category-actions")
+            }.padding(.vertical, 4)
+        } else if widthClass == .compact && store.selectedManagedPath == nil {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    Button("新建分类", systemImage: "plus") { categoryDraft = CategoryDraft() }
+                        .accessibilityIdentifier("category-new")
+                    ForEach(store.folders) { folder in
+                        Button(folder.name, systemImage: "tag") { enterFiles(.folder(folder.id)) }
+                    }
+                }
+                .font(.subheadline)
+                .buttonStyle(.bordered)
+                .padding(.vertical, 5)
+            }
+        }
     }
 
     private var filters: some View {
@@ -826,9 +943,9 @@ struct LibraryView: View {
                     Button("未分类", systemImage: "tray") { selectScope(.uncategorized) }
                     Button("失联文件", systemImage: "exclamationmark.triangle") { selectScope(.unavailable) }
                     if !store.folders.isEmpty {
-                        Section("书架文件夹") {
+                        Section("我的分类") {
                             ForEach(store.folders) { folder in
-                                Button(folder.name) { selectScope(.folder(folder.id)) }
+                                Button(folder.name) { enterFiles(.folder(folder.id)) }
                             }
                         }
                     }
@@ -900,10 +1017,11 @@ struct LibraryView: View {
                     }
                 }
             }
-            Button("新建书架文件夹", systemImage: "folder.badge.plus") { showNewFolder = true }
+            Button("新建分类", systemImage: "tag") { categoryDraft = CategoryDraft() }
+                .accessibilityIdentifier("menu-new-category")
             if !isPrivate {
                 Button("扫描“本地阅读”文件夹", systemImage: "arrow.clockwise") {
-                    Task { await store.synchronize() }
+                    Task { await store.checkOnOpen() }
                 }
                 .disabled(store.isSynchronizing)
                 .accessibilityIdentifier("sync-managed-library")
@@ -944,6 +1062,10 @@ struct LibraryView: View {
                 return .scope(store.selectedScope)
             },
             set: { selection in
+                guard selection != nil else { return }
+                searching = false
+                endSelectionMode()
+                store.searchText = ""
                 store.filter = .all
                 switch selection {
                 case .managedPath(let path):
@@ -988,12 +1110,13 @@ struct LibraryView: View {
         isSelectionMode = false
     }
 
-    private func moveSelectedItems(to folderID: UUID?) {
-        let itemIDs = Array(selectedItemIDs)
-        guard !itemIDs.isEmpty else { return }
+    private func categorize(_ ids: Set<UUID>, _ folderID: UUID?) {
+        guard !ids.isEmpty else { return }
         perform {
-            try await store.move(itemIDs: itemIDs, to: folderID)
-            selectedItemIDs.removeAll()
+            try await store.move(itemIDs: Array(ids), to: folderID)
+            endSelectionMode()
+            let name = store.folders.first { $0.id == folderID }?.name ?? L10n.text("未分类")
+            categoryNotice = L10n.text("已移至「%@」", name)
         }
     }
 
@@ -1008,10 +1131,11 @@ struct LibraryView: View {
 
     private func startImport(_ selection: ImportSelection, splitArchives: Bool = false) {
         guard importTask == nil else { return }
+        let destination = showDesk ? nil : store.currentCategory
         importTask = Task { @MainActor in
             defer { importTask = nil }
             var failures: [String] = []
-            var imported = false
+            var importedIDs: [UUID] = []
             var parent: String?
             for url in selection.folders {
                 do {
@@ -1020,7 +1144,7 @@ struct LibraryView: View {
                     failures.append(contentsOf: result.failures)
                     guard !result.books.isEmpty else { continue }
                     hasCompletedImageFolderSelection = true
-                    imported = true
+                    importedIDs.append(contentsOf: result.books.map { $0.item.id })
                     if selection.folders.count == 1, selection.files.isEmpty,
                        result.books.contains(where: { $0.source.displayLocation.contains("/") }) {
                         parent = url.lastPathComponent
@@ -1035,11 +1159,10 @@ struct LibraryView: View {
                 do {
                     try Task.checkCancellation()
                     if splitArchives {
-                        try await importer.addArchiveFolders(url: url)
-                    } else {
-                        _ = try await importer.open(url: url, mode: .addToShelf)
+                        importedIDs += try await importer.addArchiveFolders(url: url)
+                    } else if let item = try await importer.open(url: url, mode: .addToShelf).shelfItem {
+                        importedIDs.append(item.id)
                     }
-                    imported = true
                 } catch is CancellationError {
                     break
                 } catch {
@@ -1047,11 +1170,23 @@ struct LibraryView: View {
                 }
             }
             do {
+                // A cancelled batch can still contain previously committed books.
+                let imported = !importedIDs.isEmpty
                 if imported {
-                    // A cancelled batch can still contain previously committed books.
-                    try await Task { try await store.load() }.value
-                    enterFiles(.all)
-                    if let parent { store.showImportedFolder(parent) }
+                    if let destination, store.folders.contains(where: { $0.id == destination.id }) {
+                        do {
+                            try await Task { try await store.move(itemIDs: importedIDs, to: destination.id) }.value
+                            enterFiles(.folder(destination.id))
+                        } catch {
+                            try await store.load()
+                            throw error
+                        }
+                    } else {
+                        try await Task { try await store.load() }.value
+                        enterFiles(.all)
+                        if let parent { store.showImportedFolder(parent) }
+                    }
+                    store.checkForNameMatches(imported: Set(importedIDs))
                 }
                 if !failures.isEmpty {
                     let message = L10n.text("有 %@ 项未导入。", String(failures.count)) + "\n" + failures.prefix(3).joined(separator: "\n")

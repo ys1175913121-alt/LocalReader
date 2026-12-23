@@ -42,9 +42,16 @@ actor ShelfRepositorySpy: ShelfRepository {
         savedItems[index].lastOpenedAt = date
     }
 
-    func save(folder: ShelfFolder) {
+    func save(folder: ShelfFolder, adding: Set<UUID>, removing: Set<UUID>) {
         savedFolders.removeAll { $0.id == folder.id }
         savedFolders.append(folder)
+        move(itemIDs: Array(adding), to: folder.id)
+        move(itemIDs: savedItems.filter { $0.folderID == folder.id && removing.contains($0.id) }.map(\.id), to: nil)
+    }
+
+    func deleteFolder(id: UUID) {
+        savedFolders.removeAll { $0.id == id }
+        move(itemIDs: savedItems.filter { $0.folderID == id }.map(\.id), to: nil)
     }
 
     func saveDirectoryBooks(_ books: [ImportedShelfContent], replacing: UUID?) {
@@ -80,6 +87,10 @@ actor ShelfRepositorySpy: ShelfRepository {
             savedManifests.removeAll { $0.shelfItemID == manifest.shelfItemID }
             savedManifests.append(manifest)
         }
+    }
+
+    func applySourceChecks(_ checks: [SourceCheck]) {
+        for check in checks where check.missing { markUnavailable(itemID: check.item.id) }
     }
 
     func markUnavailable(itemID: UUID) {

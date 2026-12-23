@@ -176,12 +176,36 @@ final class ManagedLibrarySyncServiceTests: XCTestCase {
         XCTAssertEqual(scanner.scanCount, 1)
     }
 
+    func testManagedRenameKeepsBookAndRemovalIgnoresOnlyTheLibraryRecord() async throws {
+        let root = try makeTemporaryRoot()
+        let old = root.appendingPathComponent("Book.cbz")
+        let new = root.appendingPathComponent("Renamed.cbz")
+        try writeTestCBZ(to: old)
+        let (service, repository) = try makeService(rootURL: root, bookmarkCoder: BookmarkCoderStub(resolvedURL: new))
+        _ = await service.synchronize()
+        let initial = try await repository.items()
+        let original = try XCTUnwrap(initial.first)
+        try await repository.rename(itemID: original.id, displayName: "Memo")
+        try FileManager.default.moveItem(at: old, to: new)
+        _ = await service.synchronize()
+        let books = try await repository.items()
+        XCTAssertEqual(books.map(\.id), [original.id])
+        XCTAssertEqual(books.first?.originalFileName, "Renamed.cbz")
+        XCTAssertEqual(books.first?.displayName, "Memo")
+        XCTAssertEqual(books.first?.status, .available)
+        try await repository.remove(itemIDs: [original.id])
+        _ = await service.synchronize()
+        let remaining = try await repository.items()
+        XCTAssertTrue(remaining.isEmpty)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: new.path))
+    }
+
     private func makeService(
         rootURL: URL,
-        scanner: any ManagedLibraryScanning = ManagedLibraryScanner()
+        scanner: any ManagedLibraryScanning = ManagedLibraryScanner(),
+        bookmarkCoder: any BookmarkCoding = BookmarkCoderStub()
     ) throws -> (ManagedLibrarySyncService, GRDBShelfRepository) {
         let repository = GRDBShelfRepository(database: try AppDatabase.inMemory())
-        let bookmarkCoder = BookmarkCoderStub()
         return (
             ManagedLibrarySyncService(
                 rootURL: rootURL,

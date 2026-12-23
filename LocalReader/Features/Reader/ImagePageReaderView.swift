@@ -6,6 +6,7 @@ struct ReaderView: View {
     let loader: any ImagePageLoading
     let onProgress: (ReadingProgress) -> Void
     let onClose: () -> Void
+    let onReturnHome: (() -> Void)?
 
     @Environment(\.scenePhase) private var scenePhase
     @State private var currentPageIndex: Int
@@ -28,12 +29,14 @@ struct ReaderView: View {
         session: ReaderSession,
         loader: any ImagePageLoading,
         onProgress: @escaping (ReadingProgress) -> Void,
-        onClose: @escaping () -> Void
+        onClose: @escaping () -> Void,
+        onReturnHome: (() -> Void)? = nil
     ) {
         self.session = session
         self.loader = loader
         self.onProgress = onProgress
         self.onClose = onClose
+        self.onReturnHome = onReturnHome
         _currentPageIndex = State(initialValue: session.initialPageIndex)
         _pageCount = State(initialValue: session.content.imageManifest?.pages.count ?? 0)
         _chapters = State(initialValue: session.content.imageManifest?.chapters ?? [])
@@ -69,8 +72,10 @@ struct ReaderView: View {
                     .accessibilityIdentifier("pdf-reader-error")
                 } else {
                     VStack(spacing: 0) {
-                        if isFullScreen ? hoveringAtTop : showsChrome {
-                            header.transition(.opacity)
+                        if showsChrome || (isFullScreen && hoveringAtTop) {
+                            header
+                                .padding(.top, isFullScreen ? ReaderTopBar.topInset : 0)
+                                .transition(.opacity)
                         }
                         Spacer(minLength: 0)
                         if showsChrome, let progress {
@@ -86,7 +91,7 @@ struct ReaderView: View {
                 guard isFullScreen else { return }
                 let visible: Bool
                 switch phase {
-                case .active(let point): visible = point.y <= (hoveringAtTop ? 76 : 24)
+                case .active(let point): visible = ReaderTopBar.isVisible(at: point.y, alreadyVisible: hoveringAtTop)
                 case .ended: visible = false
                 }
                 if visible != hoveringAtTop {
@@ -168,9 +173,27 @@ struct ReaderView: View {
 
     private var header: some View {
         HStack(spacing: 4) {
-            Button(action: onClose) { icon("chevron.backward") }
-                .accessibilityLabel("关闭阅读器")
-                .accessibilityIdentifier(isPDF ? "close-pdf-reader" : isText ? "close-text-reader" : "close-image-page-reader")
+            if isFullScreen {
+                Button(action: onReturnHome ?? onClose) {
+                    Label(onReturnHome == nil ? L10n.text("返回书架") : L10n.text("返回书桌"),
+                          systemImage: "arrow.left")
+                        .labelStyle(.titleAndIcon)
+                        .font(.headline)
+                        .fixedSize()
+                        .padding(.horizontal, 16)
+                        .frame(minHeight: 40)
+                        .foregroundStyle(.black)
+                        .background(.white, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("reader-return-home")
+                .padding(.trailing, 10)
+            } else {
+                Button(action: onClose) { icon("chevron.backward") }
+                    .accessibilityLabel("关闭阅读器")
+                    .accessibilityIdentifier(isPDF ? "close-pdf-reader" : isText ? "close-text-reader" : "close-image-page-reader")
+            }
             Text(session.item.displayName)
                 .font(.headline)
                 .lineLimit(1)
@@ -217,6 +240,7 @@ struct ReaderView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 4)
+        .frame(minHeight: isFullScreen ? ReaderTopBar.height : nil)
         .background(.ultraThinMaterial)
     }
 
@@ -295,6 +319,17 @@ struct ReaderView: View {
         let interval: Double
         let page: Int
         let spread: Int
+    }
+}
+
+// Leave room for the Mac window controls and keep the bar visible as the
+// pointer moves from the upper edge down onto the button.
+enum ReaderTopBar {
+    static let topInset: CGFloat = 48
+    static let height: CGFloat = 56
+
+    static func isVisible(at y: CGFloat, alreadyVisible: Bool) -> Bool {
+        y <= topInset + height + (alreadyVisible ? 20 : 0)
     }
 }
 

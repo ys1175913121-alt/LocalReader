@@ -3,6 +3,43 @@ import XCTest
 @testable import LocalReader
 
 final class ShelfRepositoryTests: XCTestCase {
+    func testCategoryChangesSurviveReloadAndKeepBooksAndProgress() async throws {
+        let database = try AppDatabase.inMemory()
+        let repository = GRDBShelfRepository(database: database)
+        let a = ShelfItem.fixture(id: UUID(), originalFileName: "a.cbz")
+        let b = ShelfItem.fixture(id: UUID(), originalFileName: "b.pdf")
+        try await repository.save(item: a)
+        try await repository.save(item: b)
+        let progress = try XCTUnwrap(ReadingProgress(pageIndex: 3, pageCount: 50))
+        try await repository.recordReading(itemID: a.id, progress: progress, at: .now)
+        var folder = ShelfFolder(name: "  Comics  ", sortOrder: 0)
+        try await repository.save(folder: folder, adding: [a.id, b.id])
+        do {
+            try await repository.save(folder: ShelfFolder(name: "comics", sortOrder: 1), adding: [a.id])
+            XCTFail("Duplicate category")
+        } catch is CategoryNameError {}
+        let other = ShelfFolder(name: "Books", sortOrder: 1)
+        try await repository.save(folder: other, adding: [b.id])
+        folder.name = "Finished"
+        try await repository.save(folder: folder, removing: [b.id])
+        let reloaded = GRDBShelfRepository(database: database)
+        let folders = try await reloaded.folders()
+        XCTAssertEqual(folders.map(\.name), ["Finished", "Books"])
+        let moved = try await reloaded.item(id: b.id)
+        XCTAssertEqual(moved?.folderID, other.id)
+        let assigned = try await reloaded.item(id: a.id)
+        XCTAssertEqual(assigned?.folderID, folder.id)
+        try await reloaded.deleteFolder(id: folder.id)
+        let remaining = try await reloaded.items()
+        XCTAssertEqual(remaining.count, 2)
+        let unassigned = try XCTUnwrap(remaining.first { $0.id == a.id })
+        XCTAssertNil(unassigned.folderID)
+        XCTAssertEqual(unassigned.readingProgress, progress)
+        XCTAssertEqual(unassigned.originalFileName, a.originalFileName)
+        XCTAssertEqual(unassigned.bookmarkData, a.bookmarkData)
+        XCTAssertEqual(remaining.first { $0.id == b.id }?.folderID, other.id)
+    }
+
     func testRemoveManagedItemCreatesIgnoreRecordWithoutDeletingSourceFile() async throws {
         let database = try AppDatabase.inMemory()
         let repository = GRDBShelfRepository(database: database)

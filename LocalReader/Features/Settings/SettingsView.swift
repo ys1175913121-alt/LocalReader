@@ -35,9 +35,31 @@ struct SettingsView: View {
                 }
                 Section("本地存储") {
                     LabeledContent("内容位置", value: L10n.text("本机文件"))
-                    Text("文件和主题图片只保存在本设备，不会上传到云端。")
+                    Text(L10n.text("storage.summary"))
                         .font(.footnote)
                         .foregroundStyle(.secondary)
+                }
+                Section("关于") {
+                    NavigationLink {
+                        ReaderInformation(title: "隐私政策", paragraphs: [
+                            "policy.overview", "policy.library", "policy.private", "policy.deletion", "policy.contact"
+                        ])
+                    } label: {
+                        Label("隐私政策", systemImage: "hand.raised")
+                    }.accessibilityIdentifier("settings-policy")
+                    NavigationLink {
+                        ReaderInformation(title: "技术支持", paragraphs: [
+                            "support.files", "support.password", "support.report"
+                        ])
+                    } label: {
+                        Label("技术支持", systemImage: "questionmark.circle")
+                    }.accessibilityIdentifier("settings-support")
+                    NavigationLink {
+                        LicenseNotices()
+                    } label: {
+                        Label("开源许可", systemImage: "doc.text")
+                    }.accessibilityIdentifier("settings-licenses")
+                    LabeledContent("版本", value: AppMetadata.version)
                 }
             }
             .scrollContentBackground(.hidden)
@@ -48,6 +70,51 @@ struct SettingsView: View {
                 Button("完成") { dismiss() }
             }
         }
+    }
+}
+
+private struct ReaderInformation: View {
+    let title: String
+    let paragraphs: [String]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                ForEach(paragraphs, id: \.self) { key in
+                    Text(L10n.text(key)).lineSpacing(4).accessibilityIdentifier(key)
+                }
+                Divider()
+                if let address = URL(string: "mailto:" + AppMetadata.contact) {
+                    Link(destination: address) {
+                        Label(AppMetadata.contact, systemImage: "envelope")
+                    }.accessibilityIdentifier("support-email")
+                }
+                LabeledContent("版本", value: AppMetadata.version).foregroundStyle(.secondary)
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(24)
+        }
+        .navigationTitle(L10n.text(title))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct LicenseNotices: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(AppMetadata.licenses, id: \.name) { license in
+                    Text(license.name).font(.headline)
+                    Text(verbatim: license.text).font(.callout).lineSpacing(3)
+                }
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: 620, alignment: .leading)
+            .padding(24)
+        }
+        .navigationTitle(L10n.text("开源许可"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 

@@ -4,6 +4,15 @@ import XCTest
 
 @MainActor
 final class ImagePageReaderViewTests: XCTestCase {
+    func testFullScreenReturnButtonStaysReachableBelowMacWindowControls() {
+        let bottom = ReaderTopBar.topInset + ReaderTopBar.height
+        XCTAssertTrue(ReaderTopBar.isVisible(at: 0, alreadyVisible: false))
+        XCTAssertTrue(ReaderTopBar.isVisible(at: bottom, alreadyVisible: false))
+        XCTAssertTrue(ReaderTopBar.isVisible(at: bottom + 8, alreadyVisible: true))
+        XCTAssertFalse(ReaderTopBar.isVisible(at: bottom + 8, alreadyVisible: false))
+        XCTAssertFalse(ReaderTopBar.isVisible(at: 220, alreadyVisible: true))
+    }
+
     func testPortraitImagesMeetAtSpineOnWideScreensWithoutCropping() {
         let half = CGRect(x: 0, y: 0, width: 1280, height: 1606)
         let image = CGSize(width: 1024, height: 1536)

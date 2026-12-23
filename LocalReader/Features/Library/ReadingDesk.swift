@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ResumeDock: View {
     let book: ShelfItem
@@ -57,13 +58,58 @@ private struct PageRibbon: Shape {
     }
 }
 
+// Catalyst doesn't reliably route unmodified arrows to SwiftUI button shortcuts.
+private struct DeskArrowKeys: UIViewControllerRepresentable {
+    let turn: (Int) -> Void
+
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.turn = turn
+    }
+
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) {
+        controller.turn = nil
+        controller.resignFirstResponder()
+    }
+
+    final class Controller: UIViewController {
+        var turn: ((Int) -> Void)?
+        override var canBecomeFirstResponder: Bool { turn != nil }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            becomeFirstResponder()
+        }
+
+        override var keyCommands: [UIKeyCommand]? {
+            [UIKeyCommand.inputLeftArrow, UIKeyCommand.inputRightArrow].map { input in
+                let key = UIKeyCommand(input: input, modifierFlags: [], action: #selector(handleArrow(_:)))
+                key.wantsPriorityOverSystemBehavior = true
+                key.allowsAutomaticMirroring = false
+                return key
+            }
+        }
+
+        @objc private func handleArrow(_ key: UIKeyCommand) {
+            guard isFirstResponder, viewIfLoaded?.window?.isKeyWindow == true,
+                  presentedViewController == nil else { return }
+            turn?(key.input == UIKeyCommand.inputLeftArrow ? -1 : 1)
+        }
+    }
+}
+
 struct ReadingDesk<Actions: View>: View {
     let books: [ShelfItem]
     let total: Int
     let loader: any ShelfCoverLoading
     @Binding var selected: UUID?
+    let keysEnabled: Bool
     let open: (ShelfItem) -> Void
     let edit: (ShelfItem) -> Void
+    let folders: [ShelfFolder]
+    let createCategory: (ShelfItem) -> Void
+    let categorize: (ShelfItem, UUID?) -> Void
     let allFiles: () -> Void
     let recent: () -> Void
     @ViewBuilder let actions: () -> Actions
@@ -139,6 +185,12 @@ struct ReadingDesk<Actions: View>: View {
         .buttonStyle(.plain)
         .foregroundStyle(ink)
         .contentShape(Rectangle())
+        .background {
+            if keysEnabled && books.count > 1 {
+                DeskArrowKeys { delta in turn(to: index + delta) }
+                    .frame(width: 0, height: 0)
+            }
+        }
     }
 
     private func details(_ book: ShelfItem, wide: Bool, compact: Bool) -> some View {
@@ -171,11 +223,16 @@ struct ReadingDesk<Actions: View>: View {
             .accessibilityIdentifier("desk-read")
             if books.count > 1 {
                 HStack(spacing: 15) {
-                    Button { turn(to: index - 1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44) }
-                        .accessibilityLabel("上一本")
+                    Button { turn(to: index - 1) } label: {
+                        Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("上一本").accessibilityIdentifier("desk-previous")
                     Text("\(index + 1)  /  \(books.count)").font(.body.monospacedDigit())
-                    Button { turn(to: index + 1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44) }
-                        .accessibilityLabel("下一本")
+                        .accessibilityIdentifier("desk-position")
+                    Button { turn(to: index + 1) } label: {
+                        Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .accessibilityLabel("下一本").accessibilityIdentifier("desk-next")
                 }.font(.title3)
             }
         }
@@ -212,6 +269,11 @@ struct ReadingDesk<Actions: View>: View {
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { open(book) }
+                .contextMenu {
+                    Button("编辑书籍", systemImage: "pencil") { edit(book) }
+                    CategoryActions(item: book, folders: folders, create: { createCategory(book) },
+                                    move: { categorize(book, $0) })
+                }
                 .accessibilityElement(children: .ignore)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { open(book) }
