@@ -19,6 +19,7 @@ struct LibraryView: View {
     let themeStore: ThemeStore?
     let themeAssetStore: ThemeAssetStore?
 
+    @State private var sevenZip: SevenZipSource?
     @State private var showPicker = false
     @State private var showFolderPicker = false
     @State private var showFolderPickerGuidance = false
@@ -107,9 +108,17 @@ struct LibraryView: View {
     }
 
     private func picked(_ urls: [URL], foldersOnly: Bool = false) {
-        guard allowed(urls) else { return }
         let selection = ImportSelection(urls, foldersOnly: foldersOnly)
-        if !selection.files.isEmpty {
+        guard allowed(selection.files + selection.folders) else { return }
+        if selection.folders.isEmpty, let parts = SevenZipSource.parts(selection.files) {
+            presentArchive(parts)
+        } else if selection.files.isEmpty, selection.folders.count == 1, let folder = selection.folders.first {
+            Task {
+                let set = await Task.detached { SevenZipSource.folder(folder) }.value
+                if let set { presentArchive(set) }
+                else { startImport(selection) }
+            }
+        } else if !selection.files.isEmpty {
             pendingSelection = selection
             showOpenMode = true
         } else if !selection.folders.isEmpty {
@@ -117,7 +126,17 @@ struct LibraryView: View {
         }
     }
 
-    private var libraryPages: some View {
+    // Catalyst can finish its document-picker sheet before calling didPick.
+    // Use the picker result directly and let the system panel finish closing.
+    private func presentArchive(_ input: SevenZipSource) {
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled, sevenZip == nil else { return }
+            sevenZip = input
+        }
+    }
+
+    private var pickerPages: some View {
         Group {
             if showDesk && !ready {
                 WelcomePaper().ignoresSafeArea().overlay { ProgressView("正在整理书架") }
@@ -216,6 +235,10 @@ struct LibraryView: View {
             )
         }
         .confirmationDialog("如何打开所选文件？", isPresented: $showOpenMode) {
+            if pendingSelection.folders.isEmpty, pendingSelection.files.count == 1,
+               let file = pendingSelection.files.first, SevenZipSource.single(file) {
+                Button("输入密码阅读 7Z") { presentArchive(SevenZipSource(first: file, grants: [file])) }
+            }
             Button("加入书架") { startImport(pendingSelection) }
             if pendingSelection.folders.isEmpty, !pendingSelection.files.isEmpty, pendingSelection.files.allSatisfy({
                 FormatSniffer.knownFormat(forExtension: $0.pathExtension)?.isComicArchive == true
@@ -362,6 +385,18 @@ struct LibraryView: View {
         } message: {
             Text("只从书架隐藏，不会删除“文件”App 中的源文件。")
         }
+    }
+
+    private func sevenZipPage(_ input: SevenZipSource) -> SevenZipView {
+        let callback: (() -> Void)? = hasBooks ? { returnHome() } : nil
+        return SevenZipView(source: input, allowed: { urls in allowed(urls) }, home: callback)
+    }
+
+    private var libraryPages: some View {
+        pickerPages
+        .fullScreenCover(item: $sevenZip) { source in
+            sevenZipPage(source)
+        }
         .fullScreenCover(item: $readerSession) { session in
             ReaderView(
                 session: session,
@@ -493,7 +528,7 @@ struct LibraryView: View {
             await prepareLibrary()
         }
         .onChange(of: scenePhase) { _, phase in
-            guard ready, phase == .active, readerSession == nil, review == nil, importTask == nil, !showRelocationPicker, !store.isSynchronizing else { return }
+            guard ready, phase == .active, readerSession == nil, sevenZip == nil, review == nil, importTask == nil, !showRelocationPicker, !store.isSynchronizing else { return }
             Task { await store.checkOnOpen() }
         }
         .task(id: showDesk) {
@@ -579,7 +614,7 @@ struct LibraryView: View {
     // ShelfPager keeps the desk mounted when browsing files.
     private var deskKeysEnabled: Bool {
         showDesk && ready && scenePhase == .active && !searching
-            && readerSession == nil && !isPreparingReader && !showSettings && editingItem == nil
+            && readerSession == nil && sevenZip == nil && !isPreparingReader && !showSettings && editingItem == nil
             && !showPicker && !showFolderPicker && !showFolderPickerGuidance && !showOpenMode
             && review == nil && categoryDraft == nil && deletingCategory == nil && temporaryFile == nil && importTask == nil
             && importWarning == nil && store.lastError == nil

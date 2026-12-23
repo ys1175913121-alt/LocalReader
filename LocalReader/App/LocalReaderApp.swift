@@ -10,6 +10,8 @@ struct LocalReaderApp: App {
     private let themeAssetStore: ThemeAssetStore?
 
     init() {
+        // Clear sessions left behind by a force quit before any window opens.
+        try? FileManager.default.removeItem(at: TemporaryArchiveDirectory.root)
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         #if targetEnvironment(macCatalyst)
         // Limit automatic scanning to an app-owned location on macOS.

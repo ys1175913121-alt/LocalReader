@@ -398,3 +398,17 @@
 "全选同名项" = "Select matching names";
 "每组至少保留一本" = "Keep one per group";
 "包含仅文件名相同的记录，内容可能不同。移除后备注、封面和进度会清除，本地文件保留。" = "Some entries share only a filename. Their contents may differ. Custom titles, covers and progress will be removed. Local files will remain intact.";
+
+/* Temporary 7Z reading */
+"输入密码阅读 7Z" = "Open 7Z with password";
+"无法读取分卷 %@。请检查文件是否齐全，或选择整个文件夹授权访问。" = "Cannot read part %@. Check for missing parts or select the folder to grant access.";
+"分卷不完整或格式错误，请检查原文件。" = "Incomplete or invalid archive. Check the original files.";
+"密码错误或压缩包损坏，请核对后重试。" = "Incorrect password or damaged archive. Check and try again.";
+"压缩包中没有可阅读的 PDF 或图片。" = "No readable PDFs or images in this archive.";
+"临时空间不足，请释放空间后重试。" = "Not enough space. Free up storage and try again.";
+"正在解压，请稍候…" = "Extracting…";
+"仅临时阅读，不保存密码。关闭压缩包后清除临时文件和进度。" = "Temporary reading. Passwords are not saved. Closing the archive clears temporary files and progress.";
+"已找到 %@ 个分卷" = "Parts found: %@";
+"隐藏密码" = "Hide password";
+"显示密码" = "Show password";
+"选择分卷所在文件夹" = "Choose folder containing all parts";

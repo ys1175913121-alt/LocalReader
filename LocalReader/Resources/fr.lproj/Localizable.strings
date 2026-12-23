@@ -398,3 +398,17 @@
 "全选同名项" = "Sélectionner les homonymes";
 "每组至少保留一本" = "Garder un livre par groupe";
 "包含仅文件名相同的记录，内容可能不同。移除后备注、封面和进度会清除，本地文件保留。" = "Certains fichiers de même nom peuvent avoir un contenu différent. Les notes, couvertures et progressions seront retirées. Les fichiers seront conservés.";
+
+/* Temporary 7Z reading */
+"输入密码阅读 7Z" = "Ouvrir le 7Z avec un mot de passe";
+"无法读取分卷 %@。请检查文件是否齐全，或选择整个文件夹授权访问。" = "Lecture du volume %@ impossible. Vérifiez les fichiers ou sélectionnez le dossier pour autoriser l’accès.";
+"分卷不完整或格式错误，请检查原文件。" = "Archive incomplète ou non valide. Vérifiez les fichiers d’origine.";
+"密码错误或压缩包损坏，请核对后重试。" = "Mot de passe incorrect ou archive endommagée. Vérifiez et réessayez.";
+"压缩包中没有可阅读的 PDF 或图片。" = "Aucun PDF ni aucune image lisible dans l’archive.";
+"临时空间不足，请释放空间后重试。" = "Espace insuffisant. Libérez du stockage et réessayez.";
+"正在解压，请稍候…" = "Extraction en cours…";
+"仅临时阅读，不保存密码。关闭压缩包后清除临时文件和进度。" = "Lecture temporaire. Le mot de passe n’est pas enregistré. La fermeture efface fichiers temporaires et progression.";
+"已找到 %@ 个分卷" = "Volumes trouvés : %@";
+"隐藏密码" = "Masquer le mot de passe";
+"显示密码" = "Afficher le mot de passe";
+"选择分卷所在文件夹" = "Choisir le dossier des volumes";

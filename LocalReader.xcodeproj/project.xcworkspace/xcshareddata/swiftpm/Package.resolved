@@ -1,5 +1,5 @@
 {
-  "originHash" : "ef32dc02c3a369f34b78cd1078fe1e845c880699d4afb2be18db3609d3eae5d0",
+  "originHash" : "06de66ccb922a6e61047b9c8e3aea77fd4e390adf05e71c320d8b101dc7731d3",
   "pins" : [
     {
       "identity" : "grdb.swift",
@@ -8,6 +8,14 @@
       "state" : {
         "revision" : "b83108d10f42680d78f23fe4d4d80fc88dab3212",
         "version" : "7.11.1"
+      }
+    },
+    {
+      "identity" : "plzmasdk",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/OlehKulykov/PLzmaSDK.git",
+      "state" : {
+        "revision" : "85e47662833ef0e368ba5323becd32d3427aa0c9"
       }
     },
     {
