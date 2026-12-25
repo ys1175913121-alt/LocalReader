@@ -293,7 +293,7 @@ final class LibraryStore {
         case .all: return scoped
         case .comics: return scoped.filter(\.isComic)
         case .pdf: return scoped.filter { $0.format == .pdf }
-        case .books: return scoped.filter { $0.format.isBookText }
+        case .books: return scoped.filter { $0.format.isBookText || $0.format.isWordDocument }
         }
     }
 

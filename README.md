@@ -184,8 +184,9 @@ iPad 和 Mac 横屏时可自动并排阅读。PDF 和漫画分别记住单页、
 | 图片目录、单张图片、ZIP / CBZ、RAR / CBR、7Z / CB7、TAR / CBT 图片漫画 | 双击缩放、从右向左翻页、单页或双页、有效图片页数。双页模式按整组翻页 |
 | 加密 ZIP / CBZ、RAR5 / CBR、7Z / CB7、7Z 分卷 | 解锁后按 PDF 或图片目录一次加入书架，各册独立续读 |
 | PDF | PDFKit 单页或双页阅读、总页数、文本层字数估算。扫描件不做 OCR |
+| Word（DOC / DOCX） | 通过系统 QuickLook 原样预览，保留原排版、表格与插图，支持封面缩略图；暂不支持字号重排与按页续读 |
 | TXT / Markdown / 文字 EPUB | 文字重排、字号调整、字数统计、章节和续读 |
-| 纯图片 EPUB、Office、DRM 保护的内容 | 暂无内置阅读支持 |
+| 纯图片 EPUB、Excel / PowerPoint、DRM 保护的内容 | 暂无内置阅读支持 |
 
 ## 漫画压缩包与文字书
 

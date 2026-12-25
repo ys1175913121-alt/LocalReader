@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import PDFKit
+import QuickLookThumbnailing
 import UIKit
 import UniformTypeIdentifiers
 
@@ -140,6 +141,11 @@ struct ShelfCoverLoader: ShelfCoverLoading, Sendable {
                 url: resolved.url,
                 targetPixelSize: targetPixelSize
             )
+        } else if item.format.isWordDocument {
+            cover = try await renderQuickLookCover(
+                url: resolved.url,
+                targetPixelSize: targetPixelSize
+            )
         } else if item.sourceKind == .archive, source.displayLocation.contains("/"),
                   let first = try await repository.firstPage(shelfItemID: item.id, sourceID: source.id) {
             // Split volumes share an archive but each has its own first page.
@@ -187,6 +193,35 @@ struct ShelfCoverLoader: ShelfCoverLoading, Sendable {
         try Task.checkCancellation()
         await cache.insert(cover, for: key)
         return cover
+    }
+
+    private func renderQuickLookCover(
+        url: URL,
+        targetPixelSize: CGSize
+    ) async throws -> ShelfCoverImage {
+        try Task.checkCancellation()
+        let didAccess = url.startAccessingSecurityScopedResource()
+        defer {
+            if didAccess { url.stopAccessingSecurityScopedResource() }
+        }
+        let size = CGSize(
+            width: max(1, min(targetPixelSize.width, 1024)),
+            height: max(1, min(targetPixelSize.height, 1024))
+        )
+        let request = QLThumbnailGenerator.Request(
+            fileAt: url,
+            size: size,
+            scale: 1,
+            representationTypes: .thumbnail
+        )
+        do {
+            let representation = try await QLThumbnailGenerator.shared.generateBestRepresentation(for: request)
+            return ShelfCoverImage(cgImage: representation.cgImage)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            throw ShelfCoverError.unsupportedFormat
+        }
     }
 
     private func renderPDFCover(

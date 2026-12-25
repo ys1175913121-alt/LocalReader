@@ -93,7 +93,8 @@ struct FileImportService: Sendable {
         source: ContentSource,
         url: URL
     ) async throws -> FileImportResult {
-        guard item.sourceKind == .archive || (item.sourceKind == .localFile && item.supportsTextCount),
+        guard item.sourceKind == .archive
+            || (item.sourceKind == .localFile && (item.supportsTextCount || item.format.isWordDocument)),
               source.kind == item.sourceKind,
               source.shelfItemID == item.id,
               item.activeSourceID == source.id,
@@ -182,6 +183,8 @@ struct FileImportService: Sendable {
             pages = .pdf
         } else if content.item.format.isBookText {
             pages = try securityScope.withAccess(to: url) { .book(try BookText.load($0, format: content.item.format)) }
+        } else if content.item.format.isWordDocument {
+            pages = .quickLook
         } else if let manifest = content.manifest, !manifest.pages.isEmpty {
             pages = .image(manifest)
         } else {

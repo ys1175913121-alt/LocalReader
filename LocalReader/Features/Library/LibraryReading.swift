@@ -18,23 +18,35 @@ extension LibraryView {
             case .archive(let source):
                 sevenZipPage(source)
             case .reader(let session):
-                ReaderView(
-                    session: session,
-                    loader: imagePageLoader,
-                    onProgress: { progress in
-                        if !session.isTemporary {
-                            deskSelection = session.id
-                            store.recordReading(itemID: session.id, progress: progress)
-                        }
-                    },
-                    onClose: { store.commitProgress(); router.cover = nil },
-                    onReturnHome: hasBooks ? {
-                        store.commitProgress()
-                        router.cover = nil
-                        returnHome()
-                    } : nil
-                )
-                .interactiveDismissDisabled()
+                if session.content.isQuickLook {
+                    QuickLookReaderView(
+                        session: session,
+                        onClose: { router.cover = nil },
+                        onReturnHome: hasBooks ? {
+                            router.cover = nil
+                            returnHome()
+                        } : nil
+                    )
+                    .interactiveDismissDisabled()
+                } else {
+                    ReaderView(
+                        session: session,
+                        loader: imagePageLoader,
+                        onProgress: { progress in
+                            if !session.isTemporary {
+                                deskSelection = session.id
+                                store.recordReading(itemID: session.id, progress: progress)
+                            }
+                        },
+                        onClose: { store.commitProgress(); router.cover = nil },
+                        onReturnHome: hasBooks ? {
+                            store.commitProgress()
+                            router.cover = nil
+                            returnHome()
+                        } : nil
+                    )
+                    .interactiveDismissDisabled()
+                }
             }
         }
         .overlay {

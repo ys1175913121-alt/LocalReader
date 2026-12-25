@@ -108,7 +108,7 @@ struct DirectoryIndexer: DirectoryIndexing {
                 throw DirectoryIndexError.enumerationFailed
             }
             if let type = FormatSniffer.knownFormat(forExtension: url.pathExtension),
-               type == .pdf || type.isComicArchive || type.isBookText {
+               type == .pdf || type.isComicArchive || type.isBookText || type.isWordDocument {
                 documents.append(relativePath)
                 skippedCount += 1
                 continue

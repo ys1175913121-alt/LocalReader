@@ -85,7 +85,10 @@ struct ReaderPreparationService: Sendable {
         let isImage = item.readerKind == .imagePages
             || (source.kind == .imageDirectory && item.readerKind == .quickLook)
         let isText = item.format.isBookText && source.kind == .localFile
-        guard isPDF || isImage || isText else {
+        let isQuickLook = item.readerKind == .quickLook
+            && item.format.isWordDocument
+            && source.kind == .localFile
+        guard isPDF || isImage || isText || isQuickLook else {
             throw ReaderPreparationError.unsupportedReader
         }
         guard let bookmarkData = source.bookmarkData, !bookmarkData.isEmpty else {
@@ -110,7 +113,7 @@ struct ReaderPreparationService: Sendable {
             return ReaderSession(item: item, source: source, content: .book(text),
                                  sourceURL: resolved.url, initialPageIndex: max(requestedPage, 0))
         }
-        if isPDF {
+        if isPDF || isQuickLook {
             let exists = SecurityScope.system.withAccess(to: resolved.url) {
                 FileManager.default.fileExists(atPath: $0.path)
             }
@@ -120,9 +123,9 @@ struct ReaderPreparationService: Sendable {
             return ReaderSession(
                 item: item,
                 source: source,
-                content: .pdf,
+                content: isQuickLook ? .quickLook : .pdf,
                 sourceURL: resolved.url,
-                initialPageIndex: max(requestedPage, 0)
+                initialPageIndex: isQuickLook ? 0 : max(requestedPage, 0)
             )
         }
 

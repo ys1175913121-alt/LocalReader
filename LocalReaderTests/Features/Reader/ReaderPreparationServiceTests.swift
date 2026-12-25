@@ -3,6 +3,57 @@ import XCTest
 @testable import LocalReader
 
 final class ReaderPreparationServiceTests: XCTestCase {
+    func testPrepareReturnsQuickLookSessionForWordDocument() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let docxURL = dir.appendingPathComponent("Report.docx")
+        try Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00]).write(to: docxURL)
+
+        let itemID = UUID()
+        let sourceID = UUID()
+        let item = ShelfItem(
+            id: itemID,
+            bookmarkData: Data("bookmark".utf8),
+            originalFileName: "Report.docx",
+            displayName: "Report",
+            fileFingerprint: "word-docx",
+            format: .docx,
+            sourceKind: .localFile,
+            readerKind: .quickLook,
+            activeSourceID: sourceID,
+            manifestRevision: 0,
+            indexStatus: .idle,
+            status: .available,
+            createdAt: .now
+        )
+        let source = ContentSource(
+            id: sourceID,
+            shelfItemID: itemID,
+            kind: .localFile,
+            bookmarkData: Data("bookmark".utf8),
+            secretReference: nil,
+            displayLocation: "Report.docx",
+            managedRelativePath: nil,
+            relativeOutputPath: nil,
+            archiveAccessMode: nil,
+            availability: .available,
+            createdAt: .now,
+            updatedAt: .now
+        )
+        let repository = ShelfRepositorySpy()
+        await repository.save(importedContent: ImportedShelfContent(item: item, source: source, manifest: nil))
+        let service = ReaderPreparationService(
+            repository: repository,
+            bookmarkCoder: ReaderBookmarkCoderStub(url: docxURL)
+        )
+
+        let session = try await service.prepare(itemID: itemID)
+        XCTAssertTrue(session.content.isQuickLook)
+        XCTAssertEqual(session.sourceURL, docxURL)
+        XCTAssertEqual(session.initialPageIndex, 0)
+    }
+
     func testPrepareSynthesizesManifestForLegacySingleImage() async throws {
         let itemID = UUID()
         let sourceID = UUID()

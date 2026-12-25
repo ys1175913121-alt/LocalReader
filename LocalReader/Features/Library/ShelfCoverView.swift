@@ -28,6 +28,12 @@ enum ShelfCoverPlaceholder {
                 formatLabel: "PDF"
             )
         }
+        if format.isWordDocument {
+            return ShelfCoverPresentation(
+                symbolName: "doc.text",
+                formatLabel: format.rawValue.uppercased()
+            )
+        }
         if format.isImage {
             return ShelfCoverPresentation(
                 symbolName: "photo",

@@ -165,6 +165,7 @@
 		F684EAE08509C5AAAC8EDE0F /* DirectoryImagePageLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4DB011B254D58571BD66F335 /* DirectoryImagePageLoader.swift */; };
 		F98B54FB1C427DF0D3A751A5 /* SecurityScope.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDA005FCC655E41E15F2A63A /* SecurityScope.swift */; };
 		F9B6E81C1CC8E95C51199E18 /* ShelfCoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0D1C45D891B15A9D6445BF5 /* ShelfCoverView.swift */; };
+		FB5EDC13C0D808773959F956 /* QuickLookReaderView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7D029C4406266574A0821A /* QuickLookReaderView.swift */; };
 		FC7AB0AF53862D4DC1B1892A /* 夜航线.cbz in Resources */ = {isa = PBXBuildFile; fileRef = F0F977E5322BB25F84244951 /* 夜航线.cbz */; };
 		FD55FB82B0663F820D73C2AB /* SecurityScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1B292E8AABE533B6DCAD45D /* SecurityScopeTests.swift */; };
 		FF8DAAACBB4D43C3882778AA /* ArchiveShelfLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D80D455325AD47BE450FFBB /* ArchiveShelfLink.swift */; };
@@ -363,6 +364,7 @@
 		F714242823333B9DD40D447D /* AppLaunchTransitionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppLaunchTransitionView.swift; sourceTree = "<group>"; };
 		F99DAC6F5945544ADC829191 /* fr */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		F9EB9CDDD82A58C99C30C552 /* 月球旅店.pdf */ = {isa = PBXFileReference; lastKnownFileType = image.pdf; path = "月球旅店.pdf"; sourceTree = "<group>"; };
+		FB7D029C4406266574A0821A /* QuickLookReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickLookReaderView.swift; sourceTree = "<group>"; };
 		FC0894802C4BE80441CDCC49 /* ZIPFoundationArchiveReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZIPFoundationArchiveReaderTests.swift; sourceTree = "<group>"; };
 		FD69E1925D82F860CE9A5C4A /* BookmarkCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BookmarkCoding.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -536,6 +538,7 @@
 				624CA78DFCD64E01F68E32F0 /* ImagePageCollectionView.swift */,
 				4E6B97988B6331590A2A22C0 /* ImagePageReaderView.swift */,
 				453BD5CCEDC08FB31AB27DFD /* PDFReaderView.swift */,
+				FB7D029C4406266574A0821A /* QuickLookReaderView.swift */,
 				EBB73E98437A071D597096B8 /* ReaderPreparationService.swift */,
 				088033469E02F0E361CD2408 /* ReaderSession.swift */,
 				6C05E6239CE4F8F40A30A295 /* ReaderSettings.swift */,
@@ -1168,6 +1171,7 @@
 				25CDAD0BE523292CBDB1A18A /* PrivacyController.swift in Sources */,
 				5ABA2276E4BBCF7BDD271EAE /* PrivacySettingsView.swift in Sources */,
 				CD9AC4FFC62E39AF70159444 /* PrivateVault.swift in Sources */,
+				FB5EDC13C0D808773959F956 /* QuickLookReaderView.swift in Sources */,
 				A1E711ADD06075CCFC757957 /* ReaderPreparationService.swift in Sources */,
 				37C88ECB5EC7A5A3F2D4EB6D /* ReaderSession.swift in Sources */,
 				33AA459633BDAB8CDDB74B45 /* ReaderSettings.swift in Sources */,

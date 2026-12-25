@@ -21,6 +21,19 @@ final class FormatSnifferTests: XCTestCase {
         XCTAssertEqual(FormatSniffer.detect(prefix: Data(), fileExtension: "txt"), .text)
         XCTAssertEqual(FormatSniffer.detect(prefix: Data(), fileExtension: "markdown"), .markdown)
         XCTAssertEqual(FormatSniffer.detect(prefix: Data(), fileExtension: "htm"), .html)
+        XCTAssertEqual(FormatSniffer.detect(prefix: Data(), fileExtension: "doc"), .doc)
+        XCTAssertEqual(FormatSniffer.detect(prefix: Data(), fileExtension: "docx"), .docx)
+    }
+
+    func testDetectsWordDocumentsWithoutMisclassifyingDocxAsZip() {
+        XCTAssertEqual(FormatSniffer.detect(prefix: Data([0x50, 0x4B, 0x03, 0x04]), fileExtension: "docx"), .docx)
+        XCTAssertEqual(FormatSniffer.detect(prefix: Data([0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), fileExtension: "doc"), .doc)
+        XCTAssertTrue(FileFormat.doc.isWordDocument)
+        XCTAssertTrue(FileFormat.docx.isWordDocument)
+        XCTAssertEqual(FileFormat.doc.defaultSourceKind, .localFile)
+        XCTAssertEqual(FileFormat.docx.defaultSourceKind, .localFile)
+        XCTAssertEqual(FileFormat.doc.defaultReaderKind, .quickLook)
+        XCTAssertEqual(FileFormat.docx.defaultReaderKind, .quickLook)
     }
 
     func testKnownFormatProvidesSingleExtensionMappingForScannerFastPath() {

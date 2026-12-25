@@ -1,5 +1,10 @@
 # 更新日志
 
+## 2026-12-25 · 支持 Word（DOC / DOCX）原样预览
+
+- 支持通过系统 QuickLook 原样预览 `.doc` 和 `.docx` 文档，完整保留原排版、表格与插图，支持加入书架、文件夹导入、临时阅读与首页封面缩略图。
+- 在「全部文件」中，Word 文档归入「电子书」筛选，点击即可打开预览，按 Esc 或返回按钮关闭。暂不支持自定义字号重排与按页续读。
+
 ## 2026-12-25 · 补齐 Mac 商店应用分类声明
 
 - 在 `Info.plist` 与 `project.yml` 中补齐 `LSApplicationCategoryType`（`public.app-category.books`），满足 Mac App Store 打包与上传校验要求，便于 Mac Catalyst 版本归档分发。

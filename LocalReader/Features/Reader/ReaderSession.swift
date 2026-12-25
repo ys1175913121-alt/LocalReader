@@ -4,6 +4,7 @@ enum ReaderSessionContent: Equatable, Sendable {
     case image(PageManifest)
     case pdf
     case book(BookText)
+    case quickLook
 
     var book: BookText? {
         guard case .book(let book) = self else { return nil }
@@ -17,6 +18,11 @@ enum ReaderSessionContent: Equatable, Sendable {
 
     var isPDF: Bool {
         if case .pdf = self { return true }
+        return false
+    }
+
+    var isQuickLook: Bool {
+        if case .quickLook = self { return true }
         return false
     }
 }

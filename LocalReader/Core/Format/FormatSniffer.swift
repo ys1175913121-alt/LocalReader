@@ -27,6 +27,8 @@ enum FormatSniffer {
         case "txt": .text
         case "md", "markdown": .markdown
         case "htm", "html": .html
+        case "doc": .doc
+        case "docx": .docx
         default: nil
         }
     }
@@ -37,7 +39,11 @@ enum FormatSniffer {
 
         if starts(bytes, [0x50, 0x4B, 0x03, 0x04]) || starts(bytes, [0x50, 0x4B, 0x05, 0x06]) {
             if ext == "epub" { return .epub }
+            if ext == "docx" { return .docx }
             return ext == "cbz" ? .cbz : .zip
+        }
+        if starts(bytes, [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]), ext == "doc" {
+            return .doc
         }
         if starts(bytes, [0x52, 0x61, 0x72, 0x21, 0x1A, 0x07]) {
             return ext == "cbr" ? .cbr : .rar
