@@ -29,6 +29,7 @@ targets:
       path: LocalReader/Info.plist
       properties:
         CFBundleDisplayName: 本地阅读
+        LSApplicationCategoryType: public.app-category.books
         NSFaceIDUsageDescription: 通过面容 ID 读取你选择保存在本机钥匙串中的压缩包密码。
         LSSupportsOpeningDocumentsInPlace: true
         UIApplicationSupportsIndirectInputEvents: true

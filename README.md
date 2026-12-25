@@ -200,7 +200,7 @@ iPad 和 Mac 横屏时可自动并排阅读。PDF 和漫画分别记住单页、
 在装有完整 Xcode 的 Mac 上打开 `LocalReader.xcodeproj`，选择 `LocalReader` scheme。首次构建需要下载 Swift Package 依赖。工程包含共享 scheme 和版本锁定文件。
 
 - **iPhone / iPad**　选择 iOS 17 或更新版本的模拟器运行。
-- **Mac**　选择 My Mac (Mac Catalyst) 运行。使用命令行时，可按下方命令在本机签名构建。
+- **Mac**　选择 My Mac (Mac Catalyst) 运行。`Info.plist` 已声明图书应用分类（`LSApplicationCategoryType`），使用命令行时可按下方命令在本机签名构建。
 - **真机**　在 Xcode 里为 App 选择自己的开发团队与唯一的 Bundle Identifier。工程中的标识为示例值。也可以在已忽略的 `Config/Signing.local.xcconfig` 里填写本机的 `DEVELOPMENT_TEAM`。请勿提交个人签名配置。
 
 ```bash

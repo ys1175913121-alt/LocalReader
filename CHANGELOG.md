@@ -1,5 +1,9 @@
 # 更新日志
 
+## 2026-12-25 · 补齐 Mac 商店应用分类声明
+
+- 在 `Info.plist` 与 `project.yml` 中补齐 `LSApplicationCategoryType`（`public.app-category.books`），满足 Mac App Store 打包与上传校验要求，便于 Mac Catalyst 版本归档分发。
+
 ## 2026-12-23 · 一次解锁，整套加入书架
 
 - 选择 7Z 分卷、7Z / CB7、ZIP / CBZ 或单卷 RAR / CBR 的密码阅读入口。输入密码后按回车或点「全部加入书架」，所有 PDF 和图片目录会分别加入当前书架。无需逐本点加号。[查看截图](README.md#加密压缩包)
